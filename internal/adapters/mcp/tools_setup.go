@@ -284,6 +284,7 @@ type planIn struct {
 	CreditsBudget int64               `json:"credits_budget,omitempty" jsonschema:"Credits included per period (credits plans)."`
 	RenewDay      int                 `json:"renew_day,omitempty" jsonschema:"Day of the month the period restarts, 1 to 28; omit for 1."`
 	Rates         map[string]rateJSON `json:"rates,omitempty" jsonschema:"Credits per token for each full model id (credits plans)."`
+	MaxPercent    float64             `json:"max_percent,omitempty" jsonschema:"Hard cap in percent of the budget: at the cap the provider is no longer used. Leave headroom, the estimate counts only what Aurora ran. 0 or omitted means no cap."`
 }
 
 // rateJSON is the credit price of one model per token.
@@ -302,7 +303,7 @@ func (s *Server) setPlan(_ context.Context, _ *mcp.CallToolRequest, in planIn) (
 	}
 	err := s.setup.SetPlan(setup.PlanInput{
 		Provider: in.Provider, Label: in.Label, Kind: in.Kind,
-		CreditsBudget: in.CreditsBudget, RenewDay: in.RenewDay, Rates: rates,
+		CreditsBudget: in.CreditsBudget, RenewDay: in.RenewDay, Rates: rates, MaxPercent: in.MaxPercent,
 	})
 	if err != nil {
 		return failErr[setupOut](err)

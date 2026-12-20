@@ -119,7 +119,7 @@ An agent configures aurora-dispatch through these tools, so the user never edits
 | `discover_models` | What the harness can reach, grouped by provider with how many are already configured; with `provider` it lists that provider's ids. |
 | `add_model` / `remove_model` | Edit the catalog. `add_model` takes `id`, `min`, `max`, optional `max_concurrent` and `position` (the order is the preference order: free models first). |
 | `set_credentials` / `remove_credentials` | Register where a provider's keys come from: `provider`, `env` (the variable the harness reads) and `keys_file` (absolute path inside the user's home, one key per line) or `keys_env`. Returns only the number of keys. |
-| `set_plan` / `remove_plan` | Tell Aurora how a provider is billed: `kind` `credits` (`credits_budget`, `renew_day`, `rates` per model id in credits per token: `input` uncached, `cache_read`, `output`) or `subscription`. Needed for `get_usage` to say how much of a plan was used. |
+| `set_plan` / `remove_plan` | Tell Aurora how a provider is billed: `kind` `credits` (`credits_budget`, `renew_day`, optional `max_percent` hard cap, `rates` per model id in credits per token: `input` uncached, `cache_read`, `output`) or `subscription`. Needed for `get_usage` to say how much of a plan was used. |
 | `set_account_cap` / `remove_account_cap` | Hard usage caps for a subscription account: `provider`, `type` (`claude` or `codex`), `config_dir`, `probe_model`, `session_percent`, `weekly_percent`. The `command` type runs a program, so it can only be set in the config file. |
 
 ## Errors

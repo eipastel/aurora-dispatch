@@ -21,7 +21,7 @@ func (s *Service) applyPlans(cfg platform.File) {
 		}
 		plans = append(plans, usageplan.Plan{
 			Provider: provider, Label: p.Label, Kind: p.Kind,
-			Budget: p.CreditsBudget, RenewDay: p.RenewDay, Rates: rates,
+			Budget: p.CreditsBudget, RenewDay: p.RenewDay, Rates: rates, MaxPercent: p.MaxPercent,
 		})
 	}
 	sort.Slice(plans, func(i, j int) bool { return plans[i].Provider < plans[j].Provider })
@@ -42,6 +42,8 @@ type PlanInput struct {
 	RenewDay int
 	// Rates maps a full model id to its credit price per token.
 	Rates map[string]platform.RateFile
+	// MaxPercent is the hard cap on the share of the budget; 0 means none.
+	MaxPercent float64
 }
 
 // SetPlan declares or updates how a provider is billed, so usage reports can
@@ -55,7 +57,7 @@ func (s *Service) SetPlan(in PlanInput) error {
 			cfg.Plans = map[string]platform.PlanFile{}
 		}
 		cfg.Plans[in.Provider] = platform.PlanFile{
-			Label: in.Label, Kind: in.Kind, CreditsBudget: in.CreditsBudget, RenewDay: in.RenewDay, Rates: in.Rates,
+			Label: in.Label, Kind: in.Kind, CreditsBudget: in.CreditsBudget, RenewDay: in.RenewDay, Rates: in.Rates, MaxPercent: in.MaxPercent,
 		}
 		return nil
 	})

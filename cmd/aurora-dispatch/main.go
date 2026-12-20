@@ -163,9 +163,10 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 	}
 	pool := credentials.New(cfg.LimitCooldown(), nil)
 	guard := usagecap.New(0, nil, logger)
+	plans := usageplan.New(nil, nil)
 	provider := static.NewWithRestriction(func(p string) routing.ModelStatus {
 		switch {
-		case !guard.Allowed(p):
+		case !guard.Allowed(p), !plans.Allowed(p):
 			return routing.ModelCapped
 		case !pool.Available(p):
 			return routing.ModelLimited
@@ -203,7 +204,7 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 	runs := scratch.New(layout.RunsDir())
 	engine := core.NewEngine(coreCfg, store, runs, runner, []core.Provider{provider}, logger,
 		core.WithHistory(historyRecorder(layout)))
-	plans := usageplan.New(engine, func(provider string) (float64, float64, bool) {
+	plans.Bind(engine, func(provider string) (float64, float64, bool) {
 		reading, known, _ := guard.State(provider)
 		return reading.SessionPercent, reading.WeeklyPercent, known
 	})

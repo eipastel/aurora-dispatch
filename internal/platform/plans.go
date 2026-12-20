@@ -25,6 +25,10 @@ type PlanFile struct {
 	RenewDay int `json:"renew_day,omitempty"`
 	// Rates maps a full model id to its credit price per token (credits).
 	Rates map[string]RateFile `json:"rates,omitempty"`
+	// MaxPercent is a hard cap: once the estimated share of the budget used
+	// in the period reaches it, the provider's models are not used. 0 means
+	// no cap. The estimate only counts what Aurora ran, so leave headroom.
+	MaxPercent float64 `json:"max_percent,omitempty"`
 }
 
 // RateFile is the credit price of one model, per token.
@@ -52,6 +56,9 @@ func (p PlanFile) validate(provider string) error {
 		}
 	default:
 		return fmt.Errorf("platform: plan %q has unknown kind %q (credits or subscription)", provider, p.Kind)
+	}
+	if p.MaxPercent < 0 || p.MaxPercent > 100 {
+		return fmt.Errorf("platform: plan %q max_percent must be between 0 and 100", provider)
 	}
 	if p.RenewDay < 0 || p.RenewDay > 28 {
 		return fmt.Errorf("platform: plan %q renew_day must be between 1 and 28", provider)

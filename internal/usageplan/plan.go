@@ -28,6 +28,9 @@ type Plan struct {
 	RenewDay int
 	// Rates maps a full model id to its credit price per token.
 	Rates map[string]Rate
+	// MaxPercent is the hard cap on the estimated share of the budget; 0
+	// means none.
+	MaxPercent float64
 }
 
 // Rate is the credit price of one model per token.
@@ -52,11 +55,22 @@ type Service struct {
 
 	mu    sync.RWMutex
 	plans map[string]Plan
+	// checks caches the cap evaluation per provider.
+	checks map[string]capCheck
+	now    func() time.Time
 }
 
 // New returns a service. windows may be nil.
 func New(ledger Ledger, windows Windows) *Service {
-	return &Service{ledger: ledger, windows: windows, plans: map[string]Plan{}}
+	return &Service{ledger: ledger, windows: windows, plans: map[string]Plan{}, checks: map[string]capCheck{}, now: time.Now}
+}
+
+// Bind connects the ledger and the account windows once the engine exists;
+// the service is created earlier so the router can already ask for caps.
+func (s *Service) Bind(ledger Ledger, windows Windows) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ledger, s.windows = ledger, windows
 }
 
 // SetPlans replaces the known plans, for configuration changes while the
@@ -65,6 +79,7 @@ func (s *Service) SetPlans(plans []Plan) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.plans = make(map[string]Plan, len(plans))
+	s.checks = map[string]capCheck{}
 	for _, p := range plans {
 		s.plans[p.Provider] = p
 	}
@@ -119,6 +134,7 @@ type Report struct {
 // current periods; usage of providers without a plan honors from and to.
 func (s *Service) Build(ctx context.Context, now time.Time, from, to *time.Time) (Report, error) {
 	s.mu.RLock()
+	ledger, windowsFn := s.ledger, s.windows
 	plans := make([]Plan, 0, len(s.plans))
 	for _, p := range s.plans {
 		plans = append(plans, p)
@@ -127,15 +143,18 @@ func (s *Service) Build(ctx context.Context, now time.Time, from, to *time.Time)
 	sort.Slice(plans, func(i, j int) bool { return plans[i].Provider < plans[j].Provider })
 
 	var rep Report
+	if ledger == nil {
+		return rep, nil
+	}
 	for _, p := range plans {
 		start := periodStart(now, p.RenewDay)
-		totals, err := s.ledger.UsageTotals(ctx, &start, nil, "")
+		totals, err := ledger.UsageTotals(ctx, &start, nil, "")
 		if err != nil {
 			return Report{}, err
 		}
-		rep.Plans = append(rep.Plans, s.planReport(p, start, totals))
+		rep.Plans = append(rep.Plans, planReport(p, start, totals, windowsFn))
 	}
-	totals, err := s.ledger.UsageTotals(ctx, from, to, "")
+	totals, err := ledger.UsageTotals(ctx, from, to, "")
 	if err != nil {
 		return Report{}, err
 	}
@@ -161,7 +180,7 @@ func (s *Service) planOf(model string) (Plan, bool) {
 }
 
 // planReport computes one plan's consumption from the ledger totals.
-func (s *Service) planReport(p Plan, start time.Time, totals core.UsageTotals) PlanReport {
+func planReport(p Plan, start time.Time, totals core.UsageTotals, windows Windows) PlanReport {
 	r := PlanReport{Provider: p.Provider, Label: p.Label, Kind: p.Kind, PeriodStart: start, Budget: p.Budget}
 	for _, u := range totals.ByModel {
 		if provider(u.Model) != p.Provider {
@@ -186,8 +205,8 @@ func (s *Service) planReport(p Plan, start time.Time, totals core.UsageTotals) P
 	if p.Budget > 0 {
 		r.Percent = r.CreditsUsed / float64(p.Budget) * 100
 	}
-	if s.windows != nil {
-		r.SessionPercent, r.WeeklyPercent, r.WindowsKnown = s.windows(p.Provider)
+	if windows != nil {
+		r.SessionPercent, r.WeeklyPercent, r.WindowsKnown = windows(p.Provider)
 	}
 	return r
 }

@@ -65,7 +65,7 @@ Without `-config`, the server loads `~/.aurora-dispatch/config.json` if it exist
 
 ### Knowing what it costs
 
-Providers bill differently: pay per token, a monthly credit plan, or a flat subscription. Tell your agent how each is billed ("my MiMo plan is 4.1 billion credits a month, renewing on the 20th, rates are in its docs") and it records it with `set_plan`. Afterwards `get_usage` explains usage per provider in its own terms, for example "about 33% of the monthly credits", instead of a misleading 0 dollars. The figures are estimates from the tokens Aurora ran; the provider's console is the source of truth.
+Providers bill differently: pay per token, a monthly credit plan, or a flat subscription. Tell your agent how each is billed ("my MiMo plan is 4.1 billion credits a month, renewing on the 20th, rates are in its docs") and it records it with `set_plan`. Afterwards `get_usage` explains usage per provider in its own terms, for example "about 33% of the monthly credits", instead of a misleading 0 dollars. A credit plan can also carry a hard cap ("never use more than 70% of it"), after which its models are no longer used. The figures are estimates from the tokens Aurora ran; the provider's console is the source of truth.
 
 ### Connecting models
 

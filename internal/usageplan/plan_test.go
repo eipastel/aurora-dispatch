@@ -52,6 +52,29 @@ func TestCreditPlanReportsShareOfThePlan(t *testing.T) {
 	}
 }
 
+func TestPlanCapBlocksTheProviderAtTheCap(t *testing.T) {
+	ledger := fakeLedger{core.UsageTotals{ByModel: []task.Usage{{Model: "plan/pro", InputTokens: 1_000_000}}}}
+	s := New(ledger, nil)
+	now := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	plan := Plan{Provider: "plan", Kind: "credits", Budget: 1_000_000_000, RenewDay: 20,
+		Rates: map[string]Rate{"plan/pro": {Input: 300}}} // 300M credits = 30%.
+	plan.MaxPercent = 50
+	s.SetPlans([]Plan{plan})
+	if ok, _ := s.Check("plan"); !ok {
+		t.Error("30% used under a 50% cap must be allowed")
+	}
+	plan.MaxPercent = 25
+	s.SetPlans([]Plan{plan})
+	ok, reason := s.Check("plan")
+	if ok || !strings.Contains(reason, "25% cap") {
+		t.Errorf("30%% used over a 25%% cap: ok=%v reason=%q", ok, reason)
+	}
+	if !s.Allowed("other") {
+		t.Error("a provider without a plan is always allowed")
+	}
+}
+
 func TestPeriodStartBeforeRenewDayUsesPreviousMonth(t *testing.T) {
 	got := periodStart(time.Date(2027, 1, 5, 3, 0, 0, 0, time.UTC), 20)
 	if want := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC); !got.Equal(want) {

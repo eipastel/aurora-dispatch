@@ -15,6 +15,8 @@ The ledger counts tokens and the dollars the harness reports. On a prepaid credi
 - The server instructions tell agents to relay that summary and to ask for plan details of providers without a plan entry.
 - Figures are estimates from tokens Aurora ran: a task's tokens are recorded when it ends, other tools using the same key are invisible, and off-peak discounts are not applied. The provider console stays the source of truth, and the summary says so.
 
+- An optional `max_percent` on a credit plan is a hard cap: when the estimate reaches it, the provider's models are `capped` and never used, even when forced (same mechanism as account caps). The check is cached for 30 seconds and fails open if the ledger cannot be read, since the estimate is a guard rail and not the account balance.
+
 ## Consequences
 
 Questions about cost get an answer in the unit that actually runs out. Providers without a plan still show tokens and any reported dollars, labelled as unpriced.
