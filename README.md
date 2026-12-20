@@ -35,13 +35,13 @@ See [docs/architecture.md](docs/architecture.md) for the design and [docs/mcp-to
 **Windows** (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/eipastel/aurora-dispatch/main/install.ps1 | iex
+irm https://thyagopastel.com/mcp/aurora-dispatch/install.ps1 | iex
 ```
 
 **macOS and Linux:**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/eipastel/aurora-dispatch/main/install.sh | sh
+curl -fsSL https://thyagopastel.com/mcp/aurora-dispatch/install.sh | sh
 ```
 
 The script downloads the latest release for your machine, verifies its checksum, installs the binary (Windows: `%LOCALAPPDATA%\aurora-dispatch\bin`, added to your PATH; macOS and Linux: `~/.local/bin`) and, when Claude Code is installed, registers the MCP server. Open a new Claude Code session afterwards. Run the same command again to **update**: your settings and history in `~/.aurora-dispatch` carry over, since the config only gains optional fields and the database migrates itself. The [changelog](CHANGELOG.md) says what changed.

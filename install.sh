@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs or updates aurora-dispatch on macOS and Linux.
 #
-#   curl -fsSL https://raw.githubusercontent.com/eipastel/aurora-dispatch/main/install.sh | sh
+#   curl -fsSL https://thyagopastel.com/mcp/aurora-dispatch/install.sh | sh
 #
 # It downloads the latest release for this machine, verifies its checksum,
 # puts the binary in ~/.local/bin and, when Claude Code is installed,

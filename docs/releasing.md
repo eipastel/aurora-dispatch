@@ -39,6 +39,10 @@ Do not move a published tag. Fix forward with the next patch version. A release 
 
 `install.ps1` and `install.sh` at the repository root always install the latest published release, so they need no change per release. They depend on the archive names `aurora-dispatch_<version>_<os>_<arch>` and on `checksums.txt` from `.goreleaser.yaml`: change those only together. Test a change by installing into a temporary folder with `AURORA_INSTALL_DIR` and `AURORA_SKIP_SETUP=1`.
 
+## The install domain
+
+The public commands use `thyagopastel.com/mcp/<repo>/install.ps1|sh`. They are Cloudflare redirect rules (zone `thyagopastel.com`, Rules, Redirect Rules, 302), not copies: `/mcp/<repo>/install.<ext>` goes to the script on the repository's `main`, and `/mcp/<repo>/<ref>/install.<ext>` to the script at a tag or branch. The pinned rules come first because the wildcards would otherwise swallow the ref. A new MCP repository works without touching the domain as long as it has `install.ps1` and `install.sh` in its root. The scripts themselves live only in the repositories.
+
 ## What the build does
 
 GoReleaser (`.goreleaser.yaml`) compiles `cmd/aurora-dispatch` with `CGO_ENABLED=0` (the SQLite driver is pure Go), stamps the version into the binary (`-X main.version`), and packs each build with `LICENSE`, `README.md` and `CHANGELOG.md` (zip on Windows, tar.gz elsewhere).

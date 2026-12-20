@@ -1,6 +1,6 @@
 # Installs or updates aurora-dispatch on Windows.
 #
-#   irm https://raw.githubusercontent.com/eipastel/aurora-dispatch/main/install.ps1 | iex
+#   irm https://thyagopastel.com/mcp/aurora-dispatch/install.ps1 | iex
 #
 # It downloads the latest release for this machine, verifies its checksum,
 # puts the binary in %LOCALAPPDATA%\aurora-dispatch\bin, adds that folder to
