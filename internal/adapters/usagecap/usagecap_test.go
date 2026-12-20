@@ -149,3 +149,43 @@ func TestCodexSourceReadsLatestSnapshotAndExpiresWindows(t *testing.T) {
 		t.Error("no snapshot must be an error so the guard fails closed")
 	}
 }
+
+func TestCodexProbeSourceUsesLimitMessageAndCachesTheProbe(t *testing.T) {
+	runs := 0
+	out := `{"type":"error","message":"You've hit your usage limit. try again at 7:25 PM."}`
+	c := &clock{t: time.Unix(1000, 0)}
+	s := &CodexProbeSource{
+		Snapshots: CodexSource{SessionsDir: t.TempDir()},
+		Now:       c.now,
+		Run:       func(context.Context) ([]byte, error) { runs++; return []byte(out), nil },
+	}
+	r, err := s.Read(context.Background())
+	if err != nil || r.SessionPercent != 100 || r.WeeklyPercent != 100 {
+		t.Fatalf("a limit message must read as 100%%: %+v, err=%v", r, err)
+	}
+	if _, err := s.Read(context.Background()); err != nil || runs != 1 {
+		t.Errorf("a fresh probe must be reused, runs = %d, err=%v", runs, err)
+	}
+	c.t = c.t.Add(DefaultProbeEvery + time.Minute)
+	out = `{"type":"turn.completed"}`
+	dir := t.TempDir()
+	log := `{"payload":{"rate_limits":{"primary":{"used_percent":12.0,"resets_at":99999},"secondary":{"used_percent":30.0,"resets_at":99999}}}}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "r.jsonl"), []byte(log), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.Snapshots = CodexSource{SessionsDir: dir, Now: c.now}
+	r, err = s.Read(context.Background())
+	if err != nil || runs != 2 || r.SessionPercent != 12 || r.WeeklyPercent != 30 {
+		t.Errorf("after the interval the probe must run again and read the snapshot: %+v runs=%d err=%v", r, runs, err)
+	}
+}
+
+func TestCodexProbeSourceFailsWithoutSnapshotOrAnswer(t *testing.T) {
+	s := &CodexProbeSource{
+		Snapshots: CodexSource{SessionsDir: t.TempDir()},
+		Run:       func(context.Context) ([]byte, error) { return nil, errors.New("codex not found") },
+	}
+	if _, err := s.Read(context.Background()); err == nil {
+		t.Error("no answer and no snapshot must be an error so the guard fails closed")
+	}
+}

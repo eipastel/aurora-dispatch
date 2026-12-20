@@ -162,6 +162,7 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 	coreCfg := core.Config{
 		Retention:              cfg.Retention(),
 		LimitCooldown:          cfg.LimitCooldown(),
+		AccountLimitCooldown:   cfg.AccountLimitCooldown(),
 		PollInterval:           250 * time.Millisecond,
 		ResumePollInterval:     30 * time.Second,
 		CheckpointPollInterval: 2 * time.Second,

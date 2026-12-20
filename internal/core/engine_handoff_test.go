@@ -266,3 +266,42 @@ func TestLimitCooldownSkipsExhaustedModel(t *testing.T) {
 		t.Fatalf("models used = %v, want [cheap/a strong/b strong/b]", got)
 	}
 }
+
+// When the whole account of a provider hits its usage limit, every model of
+// that provider rests, not only the one that ran, so the next task does not
+// waste an attempt on a sibling model that shares the same quota.
+func TestAccountLimitRestsTheWholeProvider(t *testing.T) {
+	cfg := testCfg()
+	cfg.LimitCooldown = time.Minute
+	cfg.AccountLimitCooldown = time.Hour
+	cfg.Models = []core.ModelConfig{
+		{ID: "plan/small", Min: "trivial", Max: "critical"},
+		{ID: "plan/big", Min: "trivial", Max: "critical"},
+		{ID: "other/c", Min: "trivial", Max: "critical"},
+	}
+	runner := runnerfake.New(
+		runnerfake.Script{Outcome: core.Outcome{Status: core.OutcomeLimitHit, Detail: "plan limit", AccountLimit: true}},
+		runnerfake.Script{Outcome: core.Outcome{Status: core.OutcomeCompleted, Summary: "one\nAURORA-STATUS: DONE"}},
+		runnerfake.Script{Outcome: core.Outcome{Status: core.OutcomeCompleted, Summary: "two\nAURORA-STATUS: DONE"}},
+	)
+	provider := fake.New(fake.Simple("plan/small", "trivial", "critical"), fake.Simple("plan/big", "trivial", "critical"), fake.Simple("other/c", "trivial", "critical"))
+	e := core.NewEngine(cfg, memory.New(), scratch.New(filepath.Join(t.TempDir(), "runs")), runner, []core.Provider{provider}, nil)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = e.Shutdown(ctx)
+	})
+	for i := 0; i < 2; i++ {
+		if final := waitDone(t, e, submit(t, e, nil).ID); final.State != task.StateCompleted {
+			t.Fatalf("task %d state = %s: %s", i, final.State, final.Error)
+		}
+	}
+	var got []string
+	for _, c := range runner.Calls() {
+		got = append(got, c.Model)
+	}
+	want := []string{"plan/small", "other/c", "other/c"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("models used = %v, want %v", got, want)
+	}
+}

@@ -137,10 +137,13 @@ aurora-dispatch history --last 20                      # the finished tasks
 
   ```json
   "credentials": { "google": { "env": "GEMINI_API_KEY", "keys_file": "C:\\Users\\me\\gemini-keys.txt" } },
-  "limit_cooldown_minutes": 15
+  "limit_cooldown_minutes": 15,
+  "account_limit_cooldown_minutes": 60
   ```
 
-- **Hard usage caps.** `accounts` stops a subscription account at a percentage of its session or weekly window, whoever consumed it. `type` is `claude` (workers run on that Claude Code login through its `config_dir`, so models are `<provider>/<claude-model>`), `codex` (caps the ChatGPT login opencode uses) or `command` (a program printing `{"session_percent":n,"weekly_percent":n}`). If the usage cannot be read the account is blocked. See [ADR 0015](docs/adr/0015-key-pools-and-usage-caps.md).
+  `account_limit_cooldown_minutes` is how long every model of a provider rests after its subscription account (ChatGPT, Claude) reports its usage limit, because all its models share that quota.
+
+- **Hard usage caps.** `accounts` stops a subscription account at a percentage of its session or weekly window, whoever consumed it. `type` is `claude` (workers run on that Claude Code login through its `config_dir`, so models are `<provider>/<claude-model>`), `codex` (caps the ChatGPT login opencode uses; the usage is measured by running one tiny `codex exec` request at most every 30 minutes, because the Codex session log only changes when the Codex CLI itself runs) or `command` (a program printing `{"session_percent":n,"weekly_percent":n}`). If the usage cannot be read the account is blocked. See [ADR 0015](docs/adr/0015-key-pools-and-usage-caps.md).
 
   ```json
   "accounts": {

@@ -208,6 +208,8 @@ func (s *stream) outcome(model string) core.Outcome {
 		Documents:    docs,
 		Usage:        u,
 		LimitSeen:    status == core.OutcomeLimitHit,
+		// Every Claude limit belongs to the whole account.
+		AccountLimit: status == core.OutcomeLimitHit,
 	}
 }
 

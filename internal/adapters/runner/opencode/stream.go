@@ -23,11 +23,13 @@ type stream struct {
 	usage    task.Usage
 	steps    int
 	limits   int
-	detail   string
-	files    []task.FileChange
-	diffs    []string
-	contents map[string]string
-	root     string // workspace root used to shorten tool paths.
+	// accountLimit is set when a limit error names the whole account.
+	accountLimit bool
+	detail       string
+	files        []task.FileChange
+	diffs        []string
+	contents     map[string]string
+	root         string // workspace root used to shorten tool paths.
 }
 
 // streamEvent is the subset of the event shape the runner needs.
@@ -104,6 +106,9 @@ func (s *stream) consume(ev streamEvent) {
 		}
 		if isLimitSignal(ev.Error.Type, ev.Error.Status, ev.Error.Message) {
 			s.limits++
+			if isAccountLimit(ev.Error.Type, ev.Error.Message) {
+				s.accountLimit = true
+			}
 		}
 		s.detail = ev.Error.Message
 	case "tool_use":
@@ -191,6 +196,7 @@ func (s *stream) outcome() core.Outcome {
 		Documents:    s.documents(),
 		Usage:        usage,
 		LimitSeen:    s.limits > 0,
+		AccountLimit: s.accountLimit,
 	}
 }
 
@@ -280,6 +286,18 @@ func isLimitSignal(errType string, status int, message string) bool {
 		"limit reached", "exceeded", "too many requests", "overloaded",
 		"temporarily overloaded", "1305", "free-limit", "free usage",
 	} {
+		if strings.Contains(needle, sign) {
+			return true
+		}
+	}
+	return false
+}
+
+// isAccountLimit reports whether a limit error belongs to a whole
+// subscription account (for example a ChatGPT plan) instead of one model.
+func isAccountLimit(errType, message string) bool {
+	needle := strings.ToLower(errType + " " + message)
+	for _, sign := range []string{"chatgpt-limit", "subscription_sharing", "subscription sharing", "chatgpt usage limit"} {
 		if strings.Contains(needle, sign) {
 			return true
 		}

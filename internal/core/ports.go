@@ -78,6 +78,10 @@ type Outcome struct {
 	// model's provider and another key can continue the task on the same
 	// model, so the model is not excluded from the next attempt.
 	RetrySameModel bool
+	// AccountLimit tells the engine that the limit belongs to the whole
+	// account (a subscription), not to one model: every model of the same
+	// provider rests, for the account limit cooldown.
+	AccountLimit bool
 }
 
 // Runner starts and controls one worker execution. Implementations must

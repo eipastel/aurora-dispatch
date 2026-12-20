@@ -113,6 +113,18 @@ func (c *catalog) rest(id string, until time.Time) {
 	c.resting[id] = until
 }
 
+// restProvider makes every task skip all models of a provider until the
+// given time.
+func (c *catalog) restProvider(provider string, until time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, m := range c.cfg.Models {
+		if p, _ := splitModelID(m.ID); p == provider {
+			c.resting[m.ID] = until
+		}
+	}
+}
+
 // has reports whether a model id is configured.
 func (c *catalog) has(id string) bool {
 	c.mu.Lock()

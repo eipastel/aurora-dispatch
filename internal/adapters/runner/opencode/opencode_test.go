@@ -307,3 +307,21 @@ func TestConfigJSONCapsContextGrowth(t *testing.T) {
 		t.Errorf("defaults = %d, %s", def.maxSteps, def.timeout)
 	}
 }
+
+// The ChatGPT subscription running out is an account limit: the real error
+// the opencode CLI printed, with HTTP status 200.
+func TestStreamAccountLimit(t *testing.T) {
+	ev := `{"type":"error","error":{"type":"provider.chatgpt-limit","message":"ChatGPT usage limit reached. Check ChatGPT Settings.","status":200}}` + "\n"
+	s := newStream(strings.NewReader(ev), "openai/gpt-6-sol", "/ws")
+	_ = s.pump()
+	out := s.outcome()
+	if !out.LimitSeen || !out.AccountLimit {
+		t.Errorf("outcome = %+v", out)
+	}
+	free := `{"type":"error","error":{"type":"provider.free-limit","message":"Free usage limit reached.","status":429}}` + "\n"
+	s = newStream(strings.NewReader(free), "opencode/big-pickle", "/ws")
+	_ = s.pump()
+	if out := s.outcome(); !out.LimitSeen || out.AccountLimit {
+		t.Errorf("a free-tier limit is per model, outcome = %+v", out)
+	}
+}

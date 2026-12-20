@@ -138,7 +138,7 @@ func (s *Service) applyCaps(cfg platform.File) {
 			source = usagecap.ClaudeSource{ConfigDir: a.ConfigDir, Model: a.ProbeModel}
 			claude[provider] = a.ConfigDir
 		case "codex":
-			source = usagecap.CodexSource{}
+			source = &usagecap.CodexProbeSource{}
 		default:
 			source = usagecap.CommandSource{Command: a.Command}
 		}

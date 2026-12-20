@@ -135,9 +135,7 @@ func (e *Engine) resumeFromNoModel(ctx context.Context, lt *liveTask, t *task.Ta
 // parks the task until a model is available or the supervisor resumes it.
 func (e *Engine) resumeFromLimit(ctx context.Context, lt *liveTask, t *task.Task, st *attemptState, ls *loopState, model string, outcome Outcome) bool {
 	*t = e.recordLimitPause(*t, model)
-	if !outcome.RetrySameModel && e.cfg.LimitCooldown > 0 {
-		e.cat.rest(model, e.now().Add(e.cfg.LimitCooldown))
-	}
+	e.restAfterLimit(model, outcome)
 	ls.pauseReason = outcome.Detail
 	cp, _, _ := e.scratch.ReadCheckpoint((*t).ID)
 	ls.brief = buildBrief(*t, cp, model, outcome.Detail, e.now())
@@ -152,6 +150,28 @@ func (e *Engine) resumeFromLimit(ctx context.Context, lt *liveTask, t *task.Task
 	}
 	*t = updated
 	return true
+}
+
+// restAfterLimit keeps later tasks away from what just ran out: the model, or
+// the whole provider when the account itself hit its usage limit.
+func (e *Engine) restAfterLimit(model string, outcome Outcome) {
+	if outcome.RetrySameModel {
+		return
+	}
+	if provider, _ := splitModelID(model); outcome.AccountLimit && provider != "" {
+		cooldown := e.cfg.AccountLimitCooldown
+		if cooldown <= 0 {
+			cooldown = e.cfg.LimitCooldown
+		}
+		if cooldown > 0 {
+			e.cat.restProvider(provider, e.now().Add(cooldown))
+			e.logger.Info("provider account hit its usage limit", "provider", provider, "rests_for", cooldown.String())
+			return
+		}
+	}
+	if e.cfg.LimitCooldown > 0 {
+		e.cat.rest(model, e.now().Add(e.cfg.LimitCooldown))
+	}
 }
 
 // recordUsage appends one attempt's consumption to the ledger.
