@@ -95,6 +95,16 @@ func (e *Engine) step(ctx context.Context, lt *liveTask, t *task.Task, st *attem
 
 	switch outcome.Status {
 	case OutcomeCompleted:
+		clean, incomplete, reason := splitStatus(outcome.Summary)
+		outcome.Summary = clean
+		if incomplete {
+			detail := "the worker reported it could not finish the task"
+			if reason != "" {
+				detail += ": " + reason
+			}
+			e.finalizeFailed(ctx, *t, st, detail)
+			return false
+		}
 		e.finalize(ctx, *t, task.StateCompleted, st, outcome)
 		return false
 	case OutcomeFailed:
@@ -125,6 +135,9 @@ func (e *Engine) resumeFromNoModel(ctx context.Context, lt *liveTask, t *task.Ta
 // parks the task until a model is available or the supervisor resumes it.
 func (e *Engine) resumeFromLimit(ctx context.Context, lt *liveTask, t *task.Task, st *attemptState, ls *loopState, model string, outcome Outcome) bool {
 	*t = e.recordLimitPause(*t, model)
+	if !outcome.RetrySameModel && e.cfg.LimitCooldown > 0 {
+		e.cat.rest(model, e.now().Add(e.cfg.LimitCooldown))
+	}
 	ls.pauseReason = outcome.Detail
 	cp, _, _ := e.scratch.ReadCheckpoint((*t).ID)
 	ls.brief = buildBrief(*t, cp, model, outcome.Detail, e.now())
@@ -186,7 +199,7 @@ func triedFor(t task.Task, hit string, tried map[string]bool) map[string]bool {
 
 // pickModel selects the model for the next attempt.
 func (e *Engine) pickModel(ctx context.Context, t task.Task, tried map[string]bool) (string, error) {
-	models, err := e.cat.snapshot(ctx)
+	models, err := e.cat.snapshot(ctx, e.now())
 	if err != nil {
 		return "", err
 	}

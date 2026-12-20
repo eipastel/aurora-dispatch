@@ -78,6 +78,7 @@ func TestProviderQueueSerializes(t *testing.T) {
 	})
 
 	const count = 5
+	start := time.Now() // before submitting: the first task starts running at once.
 	ids := make([]string, 0, count)
 	for i := 0; i < count; i++ {
 		tk, err := e.Submit(context.Background(), task.Request{
@@ -89,7 +90,6 @@ func TestProviderQueueSerializes(t *testing.T) {
 		}
 		ids = append(ids, tk.ID)
 	}
-	start := time.Now()
 	_, timedOut, err := e.Wait(context.Background(), ids, "all", 30)
 	if err != nil || timedOut {
 		t.Fatalf("wait: %v, %v", timedOut, err)

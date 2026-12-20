@@ -25,6 +25,10 @@ type Config struct {
 	Retention time.Duration
 	// PollInterval is how often waiting calls poll the store.
 	PollInterval time.Duration
+	// LimitCooldown is how long a model that hit its limit is skipped by every
+	// task, so parallel tasks do not each rediscover the same exhausted
+	// quota. Zero disables it.
+	LimitCooldown time.Duration
 	// ResumePollInterval is how often a paused task re-checks quota.
 	ResumePollInterval time.Duration
 	// CheckpointPollInterval is how often a running task's checkpoint is

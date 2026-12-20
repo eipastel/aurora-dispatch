@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/eipastel/aurora-dispatch/internal/core/routing"
 	"github.com/eipastel/aurora-dispatch/internal/core/task"
@@ -17,6 +18,7 @@ type catalog struct {
 
 	mu      sync.Mutex
 	running map[string]int
+	resting map[string]time.Time // models skipped until the given time.
 	slots   map[string]chan struct{}
 }
 
@@ -26,6 +28,7 @@ func newCatalog(cfg Config, providers []Provider) *catalog {
 		cfg:      cfg,
 		provider: aggregate(providers),
 		running:  make(map[string]int),
+		resting:  make(map[string]time.Time),
 		slots:    make(map[string]chan struct{}),
 	}
 }
@@ -60,7 +63,7 @@ func aggregate(providers []Provider) Provider {
 
 // snapshot returns the current model list: configured models with live
 // status when a provider reports it, and running task counts.
-func (c *catalog) snapshot(ctx context.Context) ([]routing.ModelInfo, error) {
+func (c *catalog) snapshot(ctx context.Context, now time.Time) ([]routing.ModelInfo, error) {
 	live := make(map[string]routing.ModelInfo)
 	if c.provider != nil {
 		reported, err := c.provider.Models(ctx)
@@ -87,6 +90,10 @@ func (c *catalog) snapshot(ctx context.Context) ([]routing.ModelInfo, error) {
 			info.QuotaUnit = l.QuotaUnit
 			info.ResetsAt = l.ResetsAt
 		}
+		if until, ok := c.resting[cfgModel.ID]; ok && now.Before(until) && info.Status == routing.ModelAvailable {
+			info.Status = routing.ModelLimited
+			info.ResetsAt = until
+		}
 		out = append(out, info)
 	}
 	return out, nil
@@ -97,6 +104,13 @@ func (c *catalog) setModels(models []ModelConfig) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.cfg.Models = append([]ModelConfig(nil), models...)
+}
+
+// rest makes every task skip a model until the given time.
+func (c *catalog) rest(id string, until time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.resting[id] = until
 }
 
 // has reports whether a model id is configured.

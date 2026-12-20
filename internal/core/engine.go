@@ -100,7 +100,7 @@ func (e *Engine) Submit(ctx context.Context, req task.Request) (task.Task, error
 	if err := e.checkWorkspace(req.Workspace); err != nil {
 		return task.Task{}, err
 	}
-	models, err := e.cat.snapshot(ctx)
+	models, err := e.cat.snapshot(ctx, e.now())
 	if err != nil {
 		return task.Task{}, err
 	}

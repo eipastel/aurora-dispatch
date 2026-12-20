@@ -121,6 +121,26 @@ func TestStreamParsesEvents(t *testing.T) {
 	}
 }
 
+// A final error event (the free tier running out ends the run with exit 1 and
+// nothing on stderr) is a limit the router can hand off, and any other error
+// event explains the failure instead of leaving a bare exit status.
+func TestStreamFinalErrorEvent(t *testing.T) {
+	limit := `{"type":"error","error":{"type":"provider.free-limit","message":"Free usage limit reached.","status":429}}` + "\n"
+	s := newStream(strings.NewReader(limit), "opencode/big-pickle", "/ws")
+	_ = s.pump()
+	out := s.outcome()
+	if !out.LimitSeen || !strings.Contains(out.Detail, "Free usage limit reached") {
+		t.Errorf("limit outcome = %+v", out)
+	}
+	other := `{"type":"error","error":{"type":"provider.error","message":"model not found","status":404}}` + "\n"
+	s = newStream(strings.NewReader(other), "x/y", "/ws")
+	_ = s.pump()
+	out = s.outcome()
+	if out.LimitSeen || !strings.Contains(out.Detail, "model not found") {
+		t.Errorf("failure outcome = %+v", out)
+	}
+}
+
 // TestStreamDerivesFileChanges parses real tool event shapes: write carries
 // the created content, edit carries the replaced strings (ADR-0009).
 func TestStreamDerivesFileChanges(t *testing.T) {

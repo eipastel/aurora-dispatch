@@ -251,7 +251,7 @@ func (e *Engine) SetModels(models []ModelConfig) {
 
 // Models lists every configured model with live status and running counts.
 func (e *Engine) Models(ctx context.Context) ([]routing.ModelInfo, error) {
-	return e.cat.snapshot(ctx)
+	return e.cat.snapshot(ctx, e.now())
 }
 
 // TaskUsage returns the usage entries recorded for one task, per attempt.
