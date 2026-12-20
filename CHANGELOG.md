@@ -7,6 +7,8 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-20
+
 ### Fixed
 
 - The ChatGPT usage cap (`type: "codex"`) read a stale snapshot, so work done outside the Codex CLI was invisible and the cap never triggered. The usage is now measured with one tiny `codex exec` request at most every 30 minutes; an account that is already out of usage reads as 100%.
@@ -40,5 +42,6 @@ First public release.
 - A final provider error event (for example a free tier running out) is recognised as a limit and handed off, and any other error explains the failure.
 - Protected paths are read-only for workers, not off limits.
 
-[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/eipastel/aurora-dispatch/releases/tag/v0.1.0
