@@ -48,6 +48,9 @@ type File struct {
 	// the provider part of the model ids they serve. A provider that is not
 	// listed has no cap.
 	Accounts map[string]AccountFile `json:"accounts,omitempty"`
+	// Plans describes how each provider is billed (credits, subscription),
+	// so usage reports can say how much of a plan a session consumed.
+	Plans map[string]PlanFile `json:"plans,omitempty"`
 }
 
 // AccountFile declares one capped subscription account.
@@ -316,6 +319,11 @@ func (f File) Validate() error {
 	}
 	for provider, a := range f.Accounts {
 		if err := a.validate(provider); err != nil {
+			return err
+		}
+	}
+	for provider, p := range f.Plans {
+		if err := p.validate(provider); err != nil {
 			return err
 		}
 	}

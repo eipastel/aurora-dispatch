@@ -71,4 +71,16 @@ func TestSetupToolsConfigureTheRunningServer(t *testing.T) {
 	if code, _ := callToolErr(t, ctx, session, "set_account_cap", map[string]any{"provider": "p", "type": "command"}); code == "" {
 		t.Error("the command account type must be refused")
 	}
+
+	// A plan turns the usage report into plain words about the plan.
+	callTool(t, ctx, session, "set_plan", map[string]any{
+		"provider": "cheap", "label": "Lite", "kind": "credits", "credits_budget": 1000,
+		"rates": map[string]any{"cheap/a": map[string]any{"input": 3, "cache_read": 1, "output": 6}},
+	})
+	usage := callTool(t, ctx, session, "get_usage", map[string]any{})
+	summary, _ := usage["summary"].(string)
+	plans, _ := usage["plans"].([]any)
+	if !strings.Contains(summary, "cheap (Lite)") || len(plans) != 1 {
+		t.Errorf("usage summary = %q, plans = %v", summary, plans)
+	}
 }

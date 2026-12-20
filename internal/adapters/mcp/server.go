@@ -30,6 +30,9 @@ type Server struct {
 	// setup changes the configuration through the setup tools; nil
 	// disables them.
 	setup Configurator
+	// usage explains usage in each provider's billing terms; nil keeps the
+	// plain ledger totals.
+	usage UsageExplainer
 }
 
 // New creates the MCP server and registers every tool of the contract.

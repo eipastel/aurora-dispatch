@@ -38,6 +38,7 @@ import (
 	"github.com/eipastel/aurora-dispatch/internal/core/task"
 	"github.com/eipastel/aurora-dispatch/internal/platform"
 	"github.com/eipastel/aurora-dispatch/internal/setup"
+	"github.com/eipastel/aurora-dispatch/internal/usageplan"
 )
 
 // version is the server version reported over MCP.
@@ -137,8 +138,8 @@ func serve(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	engine, service := wire(cfg, *configPath, layout, logger)
-	server := auroramcp.New(engine, logger, auroramcp.WithConfigurator(service))
+	engine, service, plans := wire(cfg, *configPath, layout, logger)
+	server := auroramcp.New(engine, logger, auroramcp.WithConfigurator(service), auroramcp.WithUsageExplainer(plans))
 	err = server.Run(ctx, &mcp.StdioTransport{})
 	// Give running tasks a moment to finish their cleanup before exiting:
 	// a hard exit without it is what leaked run directories in the past.
@@ -152,7 +153,7 @@ func serve(args []string) error {
 
 // wire builds the engine from the configuration and the setup service that
 // changes it while the server runs. It is the only place where adapters meet.
-func wire(cfg platform.File, configPath string, layout platform.Layout, logger *slog.Logger) (*core.Engine, *setup.Service) {
+func wire(cfg platform.File, configPath string, layout platform.Layout, logger *slog.Logger) (*core.Engine, *setup.Service, *usageplan.Service) {
 	coreCfg := core.Config{
 		Retention:              cfg.Retention(),
 		LimitCooldown:          cfg.LimitCooldown(),
@@ -202,7 +203,12 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 	runs := scratch.New(layout.RunsDir())
 	engine := core.NewEngine(coreCfg, store, runs, runner, []core.Provider{provider}, logger,
 		core.WithHistory(historyRecorder(layout)))
+	plans := usageplan.New(engine, func(provider string) (float64, float64, bool) {
+		reading, known, _ := guard.State(provider)
+		return reading.SessionPercent, reading.WeeklyPercent, known
+	})
 	service := setup.New(setup.Deps{
+		Plans:      plans,
 		ConfigPath: configPath,
 		Engine:     engine,
 		Provider:   provider,
@@ -213,7 +219,7 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 		Logger:     logger,
 	})
 	service.Apply(cfg)
-	return engine, service
+	return engine, service, plans
 }
 
 // historyRecorder builds the task history writer.

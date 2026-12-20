@@ -8,7 +8,7 @@ Rule: after submit_task, do NOT end your turn while any of your tasks is still r
 
 Submit independent tasks together so they run in parallel. Use deliverables only for files that are the real product of a task, never for a report of what was done: get_result already returns the summary, changed files and diff.
 
-Setup: when the user asks to connect models, keys or limits, use the setup tools instead of editing files: setup_status shows what exists, discover_models what can be added, add_model orders the catalog (free models first, paid last), set_credentials points to a file of API keys, set_account_cap sets hard usage caps for a subscription account. Never ask for or pass an API key; logins (opencode auth login) are done by the user.`
+Setup: when the user asks to connect models, keys or limits, use the setup tools instead of editing files: setup_status shows what exists, discover_models what can be added, add_model orders the catalog (free models first, paid last), set_credentials points to a file of API keys, set_account_cap sets hard usage caps for a subscription account. Billing: when the user asks what was spent, call get_usage and relay its summary, which says how much of each plan was used; do not answer from dollar figures alone, since prepaid plans and free tiers show 0 dollars. If a provider has no plan entry, ask the user for its plan details and record them with set_plan. Never ask for or pass an API key; logins (opencode auth login) are done by the user.`
 
 // pendingNextStep is the hint returned while tasks are still running.
 const pendingNextStep = "Tasks are still running. Do not end your turn: call wait_tasks again with the same task_ids and read each result with get_result as it finishes."
