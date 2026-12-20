@@ -44,6 +44,9 @@ type File struct {
 	// LimitCooldownMinutes is how long a rate-limited key or provider rests
 	// before it is tried again, default 15.
 	LimitCooldownMinutes *int `json:"limit_cooldown_minutes,omitempty"`
+	// AccountLimitCooldownMinutes is how long every model of a provider rests
+	// after its subscription account hit its usage limit, default 60.
+	AccountLimitCooldownMinutes *int `json:"account_limit_cooldown_minutes,omitempty"`
 	// Accounts declares subscription accounts with hard usage caps, keyed by
 	// the provider part of the model ids they serve. A provider that is not
 	// listed has no cap.
@@ -352,6 +355,15 @@ func (a AccountFile) validate(provider string) error {
 		}
 	}
 	return nil
+}
+
+// AccountLimitCooldown is how long a provider rests after its account hit
+// its usage limit, default 60 minutes.
+func (f File) AccountLimitCooldown() time.Duration {
+	if f.AccountLimitCooldownMinutes != nil && *f.AccountLimitCooldownMinutes > 0 {
+		return time.Duration(*f.AccountLimitCooldownMinutes) * time.Minute
+	}
+	return time.Hour
 }
 
 // LimitCooldown is how long a rate-limited key rests, default 15 minutes.

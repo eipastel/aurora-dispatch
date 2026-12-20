@@ -7,6 +7,11 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Fixed
+
+- The ChatGPT usage cap (`type: "codex"`) read a stale snapshot, so work done outside the Codex CLI was invisible and the cap never triggered. The usage is now measured with one tiny `codex exec` request at most every 30 minutes; an account that is already out of usage reads as 100%.
+- When a subscription account reports its usage limit (`provider.chatgpt-limit`, Claude limits), every model of that provider rests for `account_limit_cooldown_minutes` (default 60) instead of only the model that ran, so tasks stop wasting attempts on sibling models of the same exhausted account.
+
 ### Added
 
 - One-command install and update: `install.ps1` (Windows) and `install.sh` (macOS and Linux) download the latest release, verify its checksum, install it and register the MCP server with Claude Code.

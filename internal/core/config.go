@@ -29,6 +29,11 @@ type Config struct {
 	// task, so parallel tasks do not each rediscover the same exhausted
 	// quota. Zero disables it.
 	LimitCooldown time.Duration
+	// AccountLimitCooldown is how long every model of a provider is skipped
+	// after its account (subscription) hit its usage limit. Such limits last
+	// hours, so it is longer than LimitCooldown. Zero falls back to
+	// LimitCooldown.
+	AccountLimitCooldown time.Duration
 	// ResumePollInterval is how often a paused task re-checks quota.
 	ResumePollInterval time.Duration
 	// CheckpointPollInterval is how often a running task's checkpoint is
