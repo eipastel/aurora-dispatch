@@ -67,6 +67,10 @@ Work from any model is welcome and you own the result. AI agents start from `AGE
 
 **Add a storage backend.** Implement the store port in `internal/adapters/store/<name>/`.
 
+## Releases and the changelog
+
+User-visible changes get a line under `## [Unreleased]` in `CHANGELOG.md` in the same pull request. Maintainers cut releases following [docs/releasing.md](docs/releasing.md).
+
 ## Reporting bugs and security issues
 
 Open an issue with steps to reproduce, expected and actual behavior, and your environment. Report security problems privately by email to thiagodev.diogo@gmail.com instead of opening a public issue.

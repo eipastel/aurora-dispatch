@@ -1,0 +1,46 @@
+# GoReleaser builds the release archives. See docs/releasing.md.
+version: 2
+project_name: aurora-dispatch
+
+builds:
+  - id: aurora-dispatch
+    main: ./cmd/aurora-dispatch
+    binary: aurora-dispatch
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+archives:
+  - id: default
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+
+checksum:
+  name_template: checksums.txt
+
+# The release notes come from CHANGELOG.md (see .github/workflows/release.yml),
+# so this generated changelog is only the fallback.
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^chore:"
+
+release:
+  github:
+    owner: eipastel
+    name: aurora-dispatch
+  prerelease: auto

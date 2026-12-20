@@ -69,6 +69,7 @@ Read `docs/architecture.md` before touching the structure.
 - Make the smallest change that solves the task. No drive-by refactors, no abstractions or options nobody asked for.
 - Update docs and tests in the same change as the code.
 - Architecture-level decisions get an ADR in `docs/adr/` (`NNNN-short-title.md`).
+- User-visible changes get a line under `## [Unreleased]` in `CHANGELOG.md` in the same PR. Releases follow `docs/releasing.md`.
 
 ## Git
 
