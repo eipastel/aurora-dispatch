@@ -96,7 +96,9 @@ func (s *stream) pump() error {
 // consume folds one event into the outcome state.
 func (s *stream) consume(ev streamEvent) {
 	switch ev.Type {
-	case "retry":
+	case "retry", "error":
+		// A retry is the harness trying again; a final error event is the
+		// harness giving up. Both carry the provider's reason.
 		if ev.Error == nil {
 			return
 		}
@@ -276,7 +278,7 @@ func isLimitSignal(errType string, status int, message string) bool {
 	for _, sign := range []string{
 		"rate-limit", "rate limit", "ratelimit", "quota", "usage limit",
 		"limit reached", "exceeded", "too many requests", "overloaded",
-		"temporarily overloaded", "1305",
+		"temporarily overloaded", "1305", "free-limit", "free usage",
 	} {
 		if strings.Contains(needle, sign) {
 			return true

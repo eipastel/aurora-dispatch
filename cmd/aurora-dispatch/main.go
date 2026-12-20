@@ -155,6 +155,7 @@ func serve(args []string) error {
 func wire(cfg platform.File, configPath string, layout platform.Layout, logger *slog.Logger) (*core.Engine, *setup.Service) {
 	coreCfg := core.Config{
 		Retention:              cfg.Retention(),
+		LimitCooldown:          cfg.LimitCooldown(),
 		PollInterval:           250 * time.Millisecond,
 		ResumePollInterval:     30 * time.Second,
 		CheckpointPollInterval: 2 * time.Second,

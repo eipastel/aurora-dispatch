@@ -2,12 +2,15 @@ package core_test
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eipastel/aurora-dispatch/internal/adapters/provider/fake"
 	runnerfake "github.com/eipastel/aurora-dispatch/internal/adapters/runner/fake"
+	"github.com/eipastel/aurora-dispatch/internal/adapters/scratch"
+	"github.com/eipastel/aurora-dispatch/internal/adapters/store/memory"
 	"github.com/eipastel/aurora-dispatch/internal/core"
 	"github.com/eipastel/aurora-dispatch/internal/core/task"
 )
@@ -217,5 +220,49 @@ func TestKeyRotationRetriesTheSameModel(t *testing.T) {
 	}
 	if !strings.Contains(calls[1].Prompt, "HANDOFF BRIEF") {
 		t.Error("the retry must carry the handoff brief so the work continues")
+	}
+}
+
+// A worker that declares itself incomplete is a failed task with the reason,
+// never a success.
+func TestIncompleteStatusFailsTheTask(t *testing.T) {
+	e, _, _ := newEngine(t, runnerfake.Script{
+		Outcome: core.Outcome{Status: core.OutcomeCompleted, Summary: "did a part\nAURORA-STATUS: INCOMPLETE - tests still fail"},
+	})
+	final := waitDone(t, e, submit(t, e, nil).ID)
+	if final.State != task.StateFailed || !strings.Contains(final.Error, "tests still fail") {
+		t.Fatalf("state = %s, error = %q", final.State, final.Error)
+	}
+}
+
+// After one task finds a model exhausted, the next tasks skip it during the
+// cooldown instead of each hitting the same limit.
+func TestLimitCooldownSkipsExhaustedModel(t *testing.T) {
+	cfg := testCfg()
+	cfg.LimitCooldown = time.Hour
+	runner := runnerfake.New(
+		runnerfake.Script{Outcome: core.Outcome{Status: core.OutcomeLimitHit, Detail: "free limit"}},
+		runnerfake.Script{Outcome: core.Outcome{Status: core.OutcomeCompleted, Summary: "one\nAURORA-STATUS: DONE"}},
+		runnerfake.Script{Outcome: core.Outcome{Status: core.OutcomeCompleted, Summary: "two\nAURORA-STATUS: DONE"}},
+	)
+	provider := fake.New(fake.Simple("cheap/a", "trivial", "easy"), fake.Simple("strong/b", "trivial", "critical"))
+	e := core.NewEngine(cfg, memory.New(), scratch.New(filepath.Join(t.TempDir(), "runs")), runner, []core.Provider{provider}, nil)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = e.Shutdown(ctx)
+	})
+	for i := 0; i < 2; i++ {
+		if final := waitDone(t, e, submit(t, e, nil).ID); final.State != task.StateCompleted {
+			t.Fatalf("task %d state = %s: %s", i, final.State, final.Error)
+		}
+	}
+	calls := runner.Calls()
+	if len(calls) != 3 || calls[0].Model != "cheap/a" || calls[1].Model != "strong/b" || calls[2].Model != "strong/b" {
+		var got []string
+		for _, c := range calls {
+			got = append(got, c.Model)
+		}
+		t.Fatalf("models used = %v, want [cheap/a strong/b strong/b]", got)
 	}
 }

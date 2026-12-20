@@ -185,7 +185,7 @@ func (e *Engine) pauseAndWait(ctx context.Context, lt *liveTask, t task.Task, tr
 	ticker := time.NewTicker(e.cfg.ResumePollInterval)
 	defer ticker.Stop()
 	for {
-		models, err := e.cat.snapshot(ctx)
+		models, err := e.cat.snapshot(ctx, e.now())
 		if err == nil && e.selectable(models, t, tried) {
 			return true, e.markResumed(t)
 		}

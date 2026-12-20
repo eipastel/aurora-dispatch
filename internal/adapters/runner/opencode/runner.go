@@ -164,7 +164,7 @@ func (r *Runner) classify(ctx context.Context, spec core.RunnerSpec, outcome cor
 func (r *Runner) failedOutcome(spec core.RunnerSpec, outcome core.Outcome, result runResult) (core.Outcome, error) {
 	detail := firstNonEmpty(outcome.Detail, result.stderrTail)
 	if detail == "" && result.waitErr != nil {
-		detail = result.waitErr.Error()
+		detail = fmt.Sprintf("opencode ended with %v and reported no reason (no error event, nothing on stderr)", result.waitErr)
 	}
 	if detail == "" {
 		detail = "opencode exited without a result"
