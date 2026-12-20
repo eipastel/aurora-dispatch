@@ -1,0 +1,147 @@
+# MCP tools contract
+
+This is the public contract of aurora-dispatch. Changing it is a breaking change and needs an ADR.
+
+Conventions: names are `snake_case`, all paths are absolute, all timestamps are RFC 3339 UTC, durations are in seconds.
+
+## Task lifecycle
+
+```
+queued -> running -> completed
+                 \-> failed
+                 \-> cancelled
+running -> paused_by_limit -> running
+```
+
+- `paused_by_limit`: the current model hit its limit. If the model was not forced, or `allow_model_switch` is true, the router picks another model and the task goes back to `running` through a handoff. Otherwise it waits here until the quota resets or the supervisor calls `resume_task`.
+- `completed`, `failed` and `cancelled` are final.
+
+## Tools
+
+### `submit_task`
+
+Creates a task and returns immediately. With no models configured the tool fails with `no_models_configured`; configure a model with `aurora-dispatch models add` first.
+
+| Input | Type | Required | Notes |
+|---|---|---|---|
+| `instructions` | string | yes | What to do. |
+| `workspace` | string | yes | Absolute path of an existing directory. |
+| `output` | string[] | no | Any of `code`, `docs`, `explanation`, `analysis`, `review`, `research`. Default: let the task decide. |
+| `difficulty_hint` | string | no | `trivial`, `easy`, `medium`, `hard`, `critical`. A hint, not an order. |
+| `model` | string | no | Forced model, `<provider>/<model>`. |
+| `allow_model_switch` | bool | no | Allow a handoff when the model hits its limit. Default `true` unless `model` is set, then `false`. |
+| `protected_paths` | string[] | no | Globs relative to the workspace the worker must not touch. They are communicated to the worker through its instructions only; other sessions may work in the same workspace and aurora-dispatch never reverts anything (see [ADR-0011](adr/0011-remove-guard-revert.md)). |
+| `deliverables` | string[] | no | Paths relative to the workspace where the real product of the task must be written. Never for a summary or report of what was done: the worker is forbidden to create files the task did not list as deliverables, and `get_result` already returns the summary, the changed files and a diff. |
+| `title` | string | no | Short label for listings. |
+
+Returns: `task_id`, `state`, `estimated_difficulty`, `model` (chosen or forced) and `next_step` (a hint to call `wait_tasks` instead of ending the turn).
+
+### `get_task`
+
+Input: `task_id`. Returns: `state`, `title`, `estimated_difficulty`, `difficulty_hint`, `model`, `handoffs` (count), `progress` (short text from the latest checkpoint), `usage` (per attempt, same shape as `get_result.usage`), `created_at`, `updated_at`, and `error` if failed.
+
+### `list_tasks`
+
+Input: optional `state` filter. Returns the same summary fields as `get_task` for each task.
+
+### `wait_tasks`
+
+Blocks until the condition is met or the timeout passes.
+
+| Input | Type | Notes |
+|---|---|---|
+| `task_ids` | string[] | Tasks to wait for. Pass the ids from `submit_task`. Optional: omitting them waits only for tasks submitted through this same server connection (one connection per agent session), never for other sessions' tasks; the list is lost when the session restarts. |
+| `mode` | string | `any` or `all`. Default `all`. |
+| `timeout` | number | Seconds. Default 60, maximum 600. |
+
+Returns: the state of every listed task, `timed_out` (bool), `pending` (number of tasks not yet final) and, while tasks are pending, a `next_step` hint telling the agent to call it again. It never fails because of the timeout. The supervisor calls it again.
+
+### `get_result`
+
+Input: `task_id`. Only valid for final states, otherwise error `task_not_finished`.
+
+Returns the result bundle:
+
+- `summary`: what was done and what to know.
+- `files_changed`: list of `{path, change}` where `change` is `added`, `modified` or `deleted`, derived from the worker's harness tool events. **Best effort**: the harness does not report file access done through shell commands, so the list may be incomplete.
+- `diff`: the per-file diffs the harness exposed, best effort. Empty when the harness did not expose any.
+- `documents`: list of `{path, content}` for the deliverable files the harness exposed.
+- `usage`: per attempt, the model's provider and id, `input_tokens`, `output_tokens`, `reasoning_tokens`, `cache_read_tokens`, `cache_write_tokens`, `steps`, `cost_usd` (when the harness reports it) and `duration_seconds`.
+- `handoffs`: list of `{from_model, to_model, reason, at}`.
+
+Result bundles are kept in the store (never in the workspace) for a retention period, default 24 hours, configurable.
+
+### `cancel_task`
+
+Input: `task_id`. Stops the worker and removes the run directory. The workspace is left as the worker left it: aurora-dispatch never reverts workspace changes, because other sessions may legitimately be changing the same workspace in parallel (see [ADR-0011](adr/0011-remove-guard-revert.md)). Returns the final state.
+
+### `resume_task`
+
+Input: `task_id`, optional `model`, optional `allow_model_switch`. Valid only in `paused_by_limit`. Continues the task, on the given model if provided, otherwise on the router's choice.
+
+### `list_models`
+
+Returns every configured model:
+
+| Field | Meaning |
+|---|---|
+| `id` | `<provider>/<model>` |
+| `status` | `available`, `limited` or `unavailable` |
+| `quota` | Remaining amount and unit, when the provider reports it. |
+| `resets_at` | When the quota resets, when known. |
+| `difficulty_range` | Easiest and hardest difficulty the router sends to this model. |
+| `running_tasks` | How many tasks use it now. |
+
+### `get_usage`
+
+Aggregates the append-only usage ledger.
+
+| Input | Type | Notes |
+|---|---|---|
+| `since` | string | Optional RFC 3339 lower bound. |
+| `until` | string | Optional RFC 3339 upper bound. |
+| `model` | string | Optional model id filter, `<provider>/<model>`. |
+
+Returns:
+
+- `by_model`: one entry per model, each with `provider`, `model`, `input_tokens`, `output_tokens`, `reasoning_tokens`, `cache_read_tokens`, `cache_write_tokens`, `steps`, `cost_usd`, `duration_seconds`.
+- `by_day`: the same totals grouped by day (`date` in YYYY-MM-DD UTC).
+
+## Setup tools
+
+An agent configures aurora-dispatch through these tools, so the user never edits the config file. Every change is validated, saved atomically to the config file and applied to the running server; other open sessions pick it up on restart. No tool accepts a secret: keys are referenced by file or variable name, and logins stay with the harness (`opencode auth login`).
+
+| Tool | Does |
+|---|---|
+| `setup_status` | Models in preference order with status (`available`, `limited`, `capped`), key pools (keys, resting) and capped accounts with current usage and the reason they are blocked. |
+| `discover_models` | What the harness can reach, grouped by provider with how many are already configured; with `provider` it lists that provider's ids. |
+| `add_model` / `remove_model` | Edit the catalog. `add_model` takes `id`, `min`, `max`, optional `max_concurrent` and `position` (the order is the preference order: free models first). |
+| `set_credentials` / `remove_credentials` | Register where a provider's keys come from: `provider`, `env` (the variable the harness reads) and `keys_file` (absolute path inside the user's home, one key per line) or `keys_env`. Returns only the number of keys. |
+| `set_account_cap` / `remove_account_cap` | Hard usage caps for a subscription account: `provider`, `type` (`claude` or `codex`), `config_dir`, `probe_model`, `session_percent`, `weekly_percent`. The `command` type runs a program, so it can only be set in the config file. |
+
+## Errors
+
+Errors carry a stable `code` and a human-readable `message`.
+
+| Code | When |
+|---|---|
+| `invalid_argument` | A field is missing or malformed. |
+| `invalid_workspace` | The workspace does not exist, is not a directory or is not absolute. |
+| `no_models_configured` | No model is configured; ask the agent to connect one (`add_model`) or run `aurora-dispatch models add`. |
+| `model_not_found` | The forced model is not configured. |
+| `model_unavailable` | The forced model cannot run now and switching is not allowed. |
+| `task_not_found` | Unknown task id. |
+| `task_not_finished` | `get_result` on a task that is still running. |
+| `invalid_state` | The operation does not fit the task's state. |
+| `internal` | Unexpected failure. The message never leaks secrets. |
+
+## Rules every tool must follow
+
+1. A tool never blocks longer than documented. Long work is always a task.
+2. No tool call leaves files in the workspace.
+3. Secrets (API keys, tokens) never appear in inputs, outputs or logs.
+4. Every tool has an end-to-end test against the real MCP transport.
+
+## Server instructions
+
+On connection the server sends MCP `instructions` to every client, so any agent learns the usage rule without editing its own configuration: after `submit_task`, do not end the turn while tasks run; call `wait_tasks` (optionally without ids) until nothing is pending, read each result with `get_result`, verify it, and only then answer the user. The same rule is repeated in the `submit_task` and `wait_tasks` responses and tool descriptions. See `usage-for-agents.md`.

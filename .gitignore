@@ -1,0 +1,80 @@
+# --- Go build output ---
+/bin/
+/dist/
+/out/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.a
+*.o
+
+# --- Go tooling ---
+coverage.txt
+coverage.html
+*.coverprofile
+*.prof
+*.pprof
+go.work
+go.work.sum
+vendor/
+
+# --- Local runtime state (aurora-dispatch never writes this into the repo) ---
+.aurora-dispatch/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.log
+tmp/
+.tmp/
+
+# --- Secrets and local environment ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+*.secret
+
+# --- AI agent tooling (local only) ---
+opencode.json
+opencode.jsonc
+.opencode/
+.claude/*
+!.claude/skills/
+.claude.json
+.cursor/
+.cursorrules
+.aider*
+.codex/
+.gemini/
+.windsurf/
+.continue/
+.cline/
+.roo/
+
+# --- Editors and IDEs ---
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+
+# --- Operating systems ---
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/

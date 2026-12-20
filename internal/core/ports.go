@@ -1,0 +1,192 @@
+// Package core holds the aurora-dispatch engine: the use cases that accept
+// tasks, route them to models, run workers and hand work between models.
+// Everything that touches the outside world is a port defined here and
+// implemented by an adapter.
+package core
+
+import (
+	"context"
+	"time"
+
+	"github.com/eipastel/aurora-dispatch/internal/core/routing"
+	"github.com/eipastel/aurora-dispatch/internal/core/task"
+)
+
+// Provider reports the models of one AI service and their quota. Adapters
+// implement it per service; the actual model calls are made by the runner's
+// harness, not by aurora-dispatch.
+type Provider interface {
+	// Models reports the models this provider offers and their status.
+	Models(ctx context.Context) ([]routing.ModelInfo, error)
+}
+
+// RunnerSpec describes one worker execution.
+type RunnerSpec struct {
+	// TaskID identifies the task the worker runs.
+	TaskID string
+	// Model is the model the worker must use, <provider>/<model>.
+	Model string
+	// Workspace is the absolute directory the worker acts on.
+	Workspace string
+	// RunDir is the task's runtime directory, outside the workspace.
+	RunDir string
+	// CheckpointPath is where the worker writes its checkpoint file.
+	CheckpointPath string
+	// Prompt is the full instruction text for the worker.
+	Prompt string
+	// Deliverables lists the paths, relative to the workspace, where the
+	// requested output must be written.
+	Deliverables []string
+}
+
+// OutcomeStatus says how a worker execution ended.
+type OutcomeStatus string
+
+// The outcome statuses.
+const (
+	// OutcomeCompleted means the worker finished the task.
+	OutcomeCompleted OutcomeStatus = "completed"
+	// OutcomeLimitHit means the model hit its quota mid-task.
+	OutcomeLimitHit OutcomeStatus = "limit_hit"
+	// OutcomeFailed means the worker ended in error.
+	OutcomeFailed OutcomeStatus = "failed"
+)
+
+// Outcome is the result of one worker execution.
+type Outcome struct {
+	// Status says how the execution ended.
+	Status OutcomeStatus
+	// Summary is the worker's final message.
+	Summary string
+	// Detail carries error information when the execution failed.
+	Detail string
+	// FilesChanged lists the files the worker changed, as reported by the
+	// harness tool events. Best effort: see docs/mcp-tools.md.
+	FilesChanged []task.FileChange
+	// Diff collects per-file diffs the harness exposed, best effort.
+	Diff string
+	// Documents lists the deliverable contents the harness exposed.
+	Documents []task.Document
+	// Usage reports what the worker consumed.
+	Usage task.Usage
+	// Duration is the wall time of the execution.
+	Duration time.Duration
+	// LimitSeen reports whether the execution observed a quota signal; the
+	// runner uses it to classify a failed exit as a limit hit.
+	LimitSeen bool
+	// RetrySameModel tells the engine that the limit hit only one key of the
+	// model's provider and another key can continue the task on the same
+	// model, so the model is not excluded from the next attempt.
+	RetrySameModel bool
+}
+
+// Runner starts and controls one worker execution. Implementations must
+// honor ctx cancellation by stopping the worker and must leave no files in
+// the workspace except the requested output.
+type Runner interface {
+	// Run blocks until the worker ends or ctx is cancelled.
+	Run(ctx context.Context, spec RunnerSpec) (Outcome, error)
+}
+
+// Store persists task state, checkpoints, result bundles and the usage
+// ledger.
+type Store interface {
+	// PutTask creates or replaces the task record.
+	PutTask(ctx context.Context, t task.Task) error
+	// Task returns one task by id.
+	Task(ctx context.Context, id string) (task.Task, error)
+	// Tasks returns all tasks, optionally filtered by state.
+	Tasks(ctx context.Context, state task.State) ([]task.Task, error)
+	// PutCheckpoint records a checkpoint for the task.
+	PutCheckpoint(ctx context.Context, taskID string, cp task.Checkpoint) error
+	// LatestCheckpoint returns the most recent checkpoint, if any.
+	LatestCheckpoint(ctx context.Context, taskID string) (task.Checkpoint, bool, error)
+	// PutResult stores the result bundle with its retention deadline.
+	PutResult(ctx context.Context, taskID string, bundle task.ResultBundle, retainUntil time.Time) error
+	// Result returns the stored bundle, false when absent or expired.
+	Result(ctx context.Context, taskID string) (task.ResultBundle, bool, error)
+	// AddUsage appends one usage entry to the append-only ledger.
+	AddUsage(ctx context.Context, taskID string, u task.Usage, at time.Time) error
+	// TaskUsage returns every recorded usage entry of one task.
+	TaskUsage(ctx context.Context, taskID string) ([]task.Usage, error)
+	// UsageTotals aggregates the ledger, filtered and grouped. Nil bounds
+	// mean unbounded.
+	UsageTotals(ctx context.Context, from, to *time.Time, model string) (UsageTotals, error)
+	// Close releases the store resources.
+	Close() error
+}
+
+// UsageTotals is the aggregated usage ledger.
+type UsageTotals struct {
+	// ByModel groups the totals by model id.
+	ByModel []task.Usage
+	// ByDay groups the totals by the day the usage was recorded, dates in
+	// YYYY-MM-DD (UTC).
+	ByDay []DayUsage
+}
+
+// DayUsage is one day's aggregated usage.
+type DayUsage struct {
+	// Date is the day in YYYY-MM-DD (UTC).
+	Date string
+	// Usage holds the aggregated totals of that day.
+	Usage task.Usage
+}
+
+// HistoryRecord is the fixed-format summary written to the task history
+// after a task reaches a final state.
+type HistoryRecord struct {
+	// TaskID identifies the task.
+	TaskID string
+	// Title is the task label, may be empty.
+	Title string
+	// Workspace is the workspace the task ran in.
+	Workspace string
+	// State is the final state.
+	State task.State
+	// CreatedAt and UpdatedAt bound the task's life.
+	CreatedAt, UpdatedAt time.Time
+	// Models lists every model that worked on the task, in order.
+	Models []string
+	// DurationSeconds is the total wall time of the worker attempts.
+	DurationSeconds float64
+	// InputTokens and OutputTokens are the summed token totals.
+	InputTokens, OutputTokens int64
+	// CostUSD is the summed cost the harness reported.
+	CostUSD float64
+	// ChangedFiles counts the files the worker reported changing.
+	ChangedFiles int
+	// HandoffCount counts the model changes.
+	HandoffCount int
+	// Summary is a one-sentence summary of at most 200 characters.
+	Summary string
+}
+
+// HistoryRecorder appends the standardized history of finished tasks
+// outside any workspace.
+type HistoryRecorder interface {
+	// Record appends one finished task to the history.
+	Record(ctx context.Context, r HistoryRecord) error
+}
+
+// Scratch owns the runtime directories of tasks, outside any workspace.
+type Scratch interface {
+	// Prepare creates the run directory for a task and returns its path.
+	Prepare(taskID string) (string, error)
+	// Cleanup removes the run directory of a task, on every exit path.
+	Cleanup(taskID string) error
+	// ReadCheckpoint returns the newest checkpoint the worker wrote in the
+	// task's run directory, if any.
+	ReadCheckpoint(taskID string) (task.Checkpoint, bool, error)
+}
+
+// Installer is the port for future agent-integration adapters. It is part
+// of the architecture so installer adapters can be added without touching
+// the core; nothing implements it in this build and the server never calls
+// it during normal operation. See docs/backlog.md.
+type Installer interface {
+	// Name is the agent this installer integrates with.
+	Name() string
+	// Installed reports whether the integration is currently configured.
+	Installed(ctx context.Context) (bool, error)
+}

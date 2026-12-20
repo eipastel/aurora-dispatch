@@ -1,0 +1,78 @@
+# Architecture
+
+aurora-dispatch follows ports and adapters (hexagonal architecture). The core holds the behavior. Everything that touches the outside world is an adapter behind an interface, so any piece can be swapped without changing the core.
+
+## Layout
+
+```
+cmd/aurora-dispatch/        composition root: wires adapters into the core, nothing else
+internal/
+  core/                   domain types, ports (interfaces) and use cases; no outward imports
+    task/                 task model, lifecycle, checkpoints
+    routing/              difficulty estimation and model selection
+    handoff/              continuing a task on another model after a limit is hit
+  adapters/               implementations of the core's ports
+    mcp/                  MCP server: tools mapped to use cases
+    provider/<name>/      one package per AI provider
+    runner/<name>/        worker harness (opencode first)
+    store/<name>/         task state storage
+    history/              standardized task history writer
+    scratch/              runtime directory and cleanup
+  cli/                    local subcommands: models, usage, history
+  platform/               configuration and logging setup
+docs/                     this file and docs/adr/ (decision records)
+examples/                 usage examples
+```
+
+The dependency rule: `adapters → core`, never the reverse. Ports live in the core next to the use case that consumes them.
+
+## Components
+
+| Component | Role |
+|---|---|
+| MCP adapter | Exposes tools: submit task, get status, get result, cancel, get usage, list models and limits. |
+| Routing | Checks the caller's suggested difficulty, picks a model. A model forced by the caller always wins. |
+| Provider | Connects one AI. Reports models, remaining quota and availability. |
+| Runner | Starts a worker with our instructions, confined to the workspace. |
+| Store | Persists task state, checkpoints, results and the usage ledger. |
+| History | Writes the standardized task history outside any workspace. |
+| Scratch | Owns all runtime files outside the workspace and removes them when the task ends. |
+
+## Task lifecycle
+
+`queued → running → (paused_by_limit → running)* → completed | failed | cancelled`
+
+A call to submit returns a task id immediately. The caller polls status or waits for results, so many tasks run in parallel without blocking.
+
+## Continuing after a limit
+
+1. The worker writes checkpoints while running: plan, finished steps, files changed, what remains.
+2. On a limit signal the task becomes `paused_by_limit`.
+3. Routing picks another model (unless the caller forced one and did not allow a switch, in which case the task waits).
+4. A new worker starts in the same workspace with a handoff brief built from the checkpoints and continues from where the previous one stopped.
+
+## Concurrency
+
+There is no cap on workers. Provider quotas are the only limit, handled by a queue per provider. Several tasks may run in parallel in the same workspace; the caller coordinates them through the task instructions, listing protected paths and each task's own files ([ADR-0012](adr/0012-parallel-same-workspace.md)).
+
+## Clean runs
+
+Runtime state lives in `~/.aurora-dispatch/runs/<task-id>` and is deleted when the task ends, on success, failure and cancellation. The workspace only receives the deliverables the task asked for: the worker instructions forbid summary, report or note files ([ADR-0008](adr/0008-no-report-files.md)). aurora-dispatch never reverts or otherwise touches the workspace after a task ends, because other sessions may be working in it ([ADR-0011](adr/0011-remove-guard-revert.md)). Run directories leaked by a process that died mid-task are swept at the next startup ([ADR-0014](adr/0014-run-directory-sweep.md)).
+
+## Local storage
+
+The state directory (default `~/.aurora-dispatch/`) holds the operator configuration, the versioned SQLite store with the append-only usage ledger, the rotating structured log, the task history and the ephemeral run directories. The layout, migrations and retention settings are specified in [ADR-0010](adr/0010-storage-layout.md).
+
+## Planned: installer
+
+A future installer will register aurora-dispatch with AI agents and add usage instructions to their global configuration. It will be a separate adapter set (`internal/adapters/installer/<agent>`) behind an installer port, active only at install time, never during normal operation. See [`backlog.md`](backlog.md). Not part of the current build.
+
+## Open decisions
+
+Settled and recorded as ADRs in [`docs/adr/`](adr/):
+
+- Isolation: workers act directly on the workspace; protected paths and change tracking are best effort, communicated through the worker's instructions and its harness events ([ADR-0011](adr/0011-remove-guard-revert.md), superseding [ADR-0004](adr/0004-workspace-snapshot-and-revert-policy.md)).
+- State storage: SQLite with a pure-Go driver, schema-versioned under `~/.aurora-dispatch/state/` ([ADR-0001](adr/0001-roadmap-defaults.md), [ADR-0010](adr/0010-storage-layout.md)).
+- MCP transport: stdio first, over the official Go SDK ([ADR-0001](adr/0001-roadmap-defaults.md)).
+- Harness integration, checkpoints and limit detection: [ADR-0002](adr/0002-opencode-integration.md), [ADR-0003](adr/0003-checkpoints-and-limit-detection.md).
+- Difficulty estimation and model selection: [ADR-0005](adr/0005-difficulty-estimation.md).

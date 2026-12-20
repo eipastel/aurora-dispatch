@@ -1,0 +1,35 @@
+version: "2"
+
+linters:
+  # standard = errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
+  enable:
+    - misspell
+    - unconvert
+  settings:
+    errcheck:
+      # Task goroutines log errors through the engine logger; the engine's
+      # deferred cleanup paths are covered by tests. CLI print failures to
+      # a dead stdout are not actionable.
+      exclude-functions:
+        - (io.Closer).Close
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - fmt.Print
+        - fmt.Printf
+        - fmt.Println
+    staticcheck:
+      checks:
+        - all
+        - -ST1000 # package comments are enforced by review, not by lint
+  exclusions:
+    generated: lax
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+
+formatters:
+  enable:
+    - gofmt

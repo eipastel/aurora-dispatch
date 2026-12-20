@@ -1,0 +1,173 @@
+package core
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/eipastel/aurora-dispatch/internal/core/task"
+)
+
+// finalizeFailed stores the failed state. The worker's partial changes stay
+// in the workspace: other sessions may legitimately be working in it
+// (ADR-0011).
+func (e *Engine) finalizeFailed(ctx context.Context, t task.Task, st *attemptState, detail string) {
+	outcome := Outcome{
+		Status:  OutcomeFailed,
+		Summary: fmt.Sprintf("The task failed: %s", detail),
+		Detail:  detail,
+	}
+	e.finalize(ctx, t, task.StateFailed, st, outcome)
+}
+
+// finalizeCancelled stores the cancelled state without touching the
+// workspace (ADR-0011).
+func (e *Engine) finalizeCancelled(ctx context.Context, t task.Task, st *attemptState) {
+	outcome := Outcome{
+		Status:  OutcomeFailed,
+		Summary: "Task cancelled by the supervisor.",
+		Detail:  "cancelled",
+	}
+	e.finalize(ctx, t, task.StateCancelled, st, outcome)
+}
+
+// finalize is the single exit path to a final state: it records the result
+// bundle, the usage ledger and the task history, and stores the transition.
+// The workspace is never touched: other sessions may legitimately be working
+// in it (ADR-0011).
+func (e *Engine) finalize(ctx context.Context, t task.Task, final task.State, st *attemptState, outcome Outcome) {
+	stored, err := e.store.Task(ctx, t.ID)
+	if err != nil {
+		e.logger.Error("load task for finalize", "task", t.ID, "error", err)
+		return
+	}
+	if !stored.State.CanTransition(final) {
+		e.logger.Error("illegal final transition", "task", t.ID, "from", string(stored.State), "to", string(final))
+		return
+	}
+	bundle := e.bundle(stored, final, st, outcome)
+	stored.State = final
+	if final == task.StateFailed {
+		stored.Error = outcome.Detail
+	}
+	stored.UpdatedAt = e.now()
+	if err := e.store.PutTask(ctx, stored); err != nil {
+		e.logger.Error("store final transition", "task", t.ID, "error", err)
+		return
+	}
+	if err := e.store.PutResult(ctx, t.ID, bundle, e.now().Add(e.cfg.Retention)); err != nil {
+		e.logger.Error("store result bundle", "task", t.ID, "error", err)
+	}
+	e.writeHistory(ctx, stored, bundle)
+	e.logger.Info("task finished", "task", t.ID, "state", string(final),
+		"changes", len(bundle.FilesChanged), "cost_usd", totalCost(bundle.Usage))
+}
+
+// bundle assembles the result bundle from what the worker reported.
+func (e *Engine) bundle(t task.Task, final task.State, st *attemptState, outcome Outcome) task.ResultBundle {
+	return task.ResultBundle{
+		Summary:      summaryFor(final, outcome, st.files),
+		FilesChanged: st.files,
+		Diff:         strings.Join(st.diffs, "\n"),
+		Documents:    outcome.Documents,
+		Usage:        mergeUsage(st.usage),
+		Handoffs:     t.Handoffs,
+	}
+}
+
+// writeHistory appends the standardized history record, best effort.
+func (e *Engine) writeHistory(ctx context.Context, t task.Task, bundle task.ResultBundle) {
+	if e.history == nil {
+		return
+	}
+	totals := task.Usage{}
+	for _, u := range bundle.Usage {
+		totals.Add(u)
+	}
+	models := make([]string, 0, len(bundle.Usage))
+	for _, u := range bundle.Usage {
+		models = append(models, u.Model)
+	}
+	record := HistoryRecord{
+		TaskID:          t.ID,
+		Title:           t.Title,
+		Workspace:       t.Workspace,
+		State:           t.State,
+		CreatedAt:       t.CreatedAt,
+		UpdatedAt:       t.UpdatedAt,
+		Models:          models,
+		DurationSeconds: totals.DurationSeconds,
+		InputTokens:     totals.InputTokens,
+		OutputTokens:    totals.OutputTokens,
+		CostUSD:         totals.CostUSD,
+		ChangedFiles:    len(bundle.FilesChanged),
+		HandoffCount:    t.HandoffCount,
+		Summary:         truncateSummary(bundle.Summary),
+	}
+	if err := e.history.Record(ctx, record); err != nil {
+		e.logger.Error("write history failed", "task", t.ID, "error", err)
+	}
+}
+
+// truncateSummary shortens the summary to one sentence of at most 200
+// characters for the history.
+func truncateSummary(summary string) string {
+	summary = strings.ReplaceAll(summary, "\n", " ")
+	summary = strings.TrimSpace(summary)
+	if i := strings.Index(summary, ". "); i >= 0 {
+		summary = summary[:i+1]
+	}
+	if len(summary) > 200 {
+		summary = summary[:197] + "..."
+	}
+	return summary
+}
+
+// mergeUsage sums usage per model, sorted by model id.
+func mergeUsage(entries []task.Usage) []task.Usage {
+	byModel := make(map[string]*task.Usage)
+	for _, u := range entries {
+		agg, ok := byModel[u.Model]
+		if !ok {
+			copied := u
+			agg = &copied
+			byModel[u.Model] = agg
+			continue
+		}
+		agg.Add(u)
+	}
+	models := make([]string, 0, len(byModel))
+	for id := range byModel {
+		models = append(models, id)
+	}
+	sort.Strings(models)
+	out := make([]task.Usage, 0, len(models))
+	for _, id := range models {
+		out = append(out, *byModel[id])
+	}
+	return out
+}
+
+// totalCost sums the cost of every usage entry.
+func totalCost(entries []task.Usage) float64 {
+	total := 0.0
+	for _, u := range entries {
+		total += u.CostUSD
+	}
+	return total
+}
+
+// summaryFor builds the human summary of the bundle.
+func summaryFor(final task.State, outcome Outcome, changes []task.FileChange) string {
+	switch final {
+	case task.StateCompleted:
+		return fmt.Sprintf("%s Files changed: %d.", outcome.Summary, len(changes))
+	case task.StateFailed:
+		return fmt.Sprintf("%s The worker's changes remain in the workspace.", outcome.Summary)
+	case task.StateCancelled:
+		return fmt.Sprintf("%s The worker's changes remain in the workspace.", outcome.Summary)
+	default:
+		return outcome.Summary
+	}
+}

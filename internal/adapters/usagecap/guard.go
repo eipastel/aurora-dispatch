@@ -1,0 +1,192 @@
+// Package usagecap enforces hard usage limits on provider accounts. A cap is
+// a percentage of the account's session window or weekly window; once the
+// account's real usage reaches it, the provider's models stop being used,
+// whoever consumed that usage. Usage comes from a Source, which reads the
+// percentage from the account itself.
+package usagecap
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+)
+
+// Caps are the hard limits of one account, as percentages of the window.
+// Zero disables that cap.
+type Caps struct {
+	// SessionPercent caps the short window (about five hours).
+	SessionPercent float64
+	// WeeklyPercent caps the weekly window.
+	WeeklyPercent float64
+}
+
+// Reading is the account usage at one moment, in percent.
+type Reading struct {
+	// SessionPercent is the usage of the short window.
+	SessionPercent float64
+	// WeeklyPercent is the usage of the weekly window.
+	WeeklyPercent float64
+}
+
+// Source reads the current usage of one account.
+type Source interface {
+	// Read returns the usage, or an error when it cannot be determined.
+	Read(ctx context.Context) (Reading, error)
+}
+
+// Exceeds reports which cap the reading reached, or "".
+func (c Caps) Exceeds(r Reading) string {
+	if c.SessionPercent > 0 && r.SessionPercent >= c.SessionPercent {
+		return fmt.Sprintf("session usage %.0f%% reached the %.0f%% cap", r.SessionPercent, c.SessionPercent)
+	}
+	if c.WeeklyPercent > 0 && r.WeeklyPercent >= c.WeeklyPercent {
+		return fmt.Sprintf("weekly usage %.0f%% reached the %.0f%% cap", r.WeeklyPercent, c.WeeklyPercent)
+	}
+	return ""
+}
+
+// Retry and cache timings of the guard.
+const (
+	// DefaultTTL is how long a reading is trusted before it is read again.
+	DefaultTTL = 10 * time.Minute
+	// failureBackoff is how long a failed read is not retried.
+	failureBackoff = time.Minute
+	// readTimeout bounds one read of a source.
+	readTimeout = 90 * time.Second
+)
+
+// Guard keeps one cap and one usage source per provider.
+type Guard struct {
+	mu      sync.Mutex
+	now     func() time.Time
+	ttl     time.Duration
+	logger  *slog.Logger
+	entries map[string]*entry
+}
+
+// entry is the state of one guarded provider.
+type entry struct {
+	caps    Caps
+	source  Source
+	reading Reading
+	known   bool
+	at      time.Time
+	failed  bool
+	reason  string
+}
+
+// New returns a guard. A non-positive ttl means DefaultTTL; nil clock and
+// logger mean time.Now and a discarding logger.
+func New(ttl time.Duration, now func() time.Time, logger *slog.Logger) *Guard {
+	if ttl <= 0 {
+		ttl = DefaultTTL
+	}
+	if now == nil {
+		now = time.Now
+	}
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+	return &Guard{now: now, ttl: ttl, logger: logger, entries: make(map[string]*entry)}
+}
+
+// Add guards a provider with caps read from source.
+func (g *Guard) Add(provider string, caps Caps, source Source) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.entries[provider] = &entry{caps: caps, source: source}
+}
+
+// Remove stops guarding a provider.
+func (g *Guard) Remove(provider string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	delete(g.entries, provider)
+}
+
+// State returns the last reading of a guarded provider, whether one is
+// known, and the reason the provider is blocked ("" when it is allowed).
+// It never reads the source.
+func (g *Guard) State(provider string) (Reading, bool, string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	e, ok := g.entries[provider]
+	if !ok {
+		return Reading{}, false, ""
+	}
+	return e.reading, e.known, e.reason
+}
+
+// Allowed reports whether the provider's models may be used now. Providers
+// without a cap are always allowed. When the usage cannot be read the answer
+// is no: a cap that cannot be checked must not be risked.
+func (g *Guard) Allowed(provider string) bool {
+	g.mu.Lock()
+	e, ok := g.entries[provider]
+	g.mu.Unlock()
+	if !ok {
+		return true
+	}
+	g.refresh(provider, e)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return e.reason == ""
+}
+
+// Observe feeds a reading taken from a running worker, so a cap is enforced
+// without waiting for the next poll. It returns the reason when the reading
+// reached a cap.
+func (g *Guard) Observe(provider string, r Reading) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	e, ok := g.entries[provider]
+	if !ok {
+		return ""
+	}
+	e.reading, e.known, e.at, e.failed = r, true, g.now(), false
+	e.reason = e.caps.Exceeds(r)
+	return e.reason
+}
+
+// Reason explains why the provider is blocked, or "" when it is allowed.
+func (g *Guard) Reason(provider string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if e, ok := g.entries[provider]; ok {
+		return e.reason
+	}
+	return ""
+}
+
+// refresh reads the source when the cached reading is stale. Reads of one
+// provider are serialized so concurrent callers share one probe.
+func (g *Guard) refresh(provider string, e *entry) {
+	g.mu.Lock()
+	wait := g.ttl
+	if e.failed {
+		wait = failureBackoff
+	}
+	fresh := (e.known || e.failed) && g.now().Sub(e.at) < wait
+	g.mu.Unlock()
+	if fresh {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
+	defer cancel()
+	reading, err := e.source.Read(ctx)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	e.at = g.now()
+	if err != nil {
+		e.failed, e.reason = true, "usage cannot be read: "+err.Error()
+		g.logger.Warn("usage read failed; provider blocked", "provider", provider, "error", err)
+		return
+	}
+	e.reading, e.known, e.failed = reading, true, false
+	e.reason = e.caps.Exceeds(reading)
+	if e.reason != "" {
+		g.logger.Info("provider blocked by usage cap", "provider", provider, "reason", e.reason)
+	}
+}

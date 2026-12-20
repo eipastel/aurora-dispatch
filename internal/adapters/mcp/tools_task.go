@@ -1,0 +1,197 @@
+package mcp
+
+import (
+	"context"
+	"path/filepath"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/eipastel/aurora-dispatch/internal/core/task"
+)
+
+// submitTaskIn is the submit_task input.
+type submitTaskIn struct {
+	Instructions     string   `json:"instructions" jsonschema:"What to do."`
+	Workspace        string   `json:"workspace" jsonschema:"Absolute path of an existing directory."`
+	Output           []string `json:"output,omitempty" jsonschema:"Any of code, docs, explanation, analysis, review, research."`
+	DifficultyHint   string   `json:"difficulty_hint,omitempty" jsonschema:"trivial, easy, medium, hard or critical."`
+	Model            string   `json:"model,omitempty" jsonschema:"Forced model, provider/model."`
+	AllowModelSwitch *bool    `json:"allow_model_switch,omitempty" jsonschema:"Allow a handoff when the model hits its limit. Default true unless model is set."`
+	ProtectedPaths   []string `json:"protected_paths,omitempty" jsonschema:"Globs relative to the workspace that must not be modified."`
+	Deliverables     []string `json:"deliverables,omitempty" jsonschema:"Paths relative to the workspace where the real product of the task must be written. Never for a summary or report of what was done."`
+	Title            string   `json:"title,omitempty" jsonschema:"Short label for listings."`
+}
+
+// submitTaskOut is the submit_task output.
+type submitTaskOut struct {
+	TaskID              string `json:"task_id"`
+	State               string `json:"state"`
+	EstimatedDifficulty string `json:"estimated_difficulty"`
+	Model               string `json:"model"`
+	NextStep            string `json:"next_step"`
+}
+
+// submitTask creates a task and returns immediately.
+func (s *Server) submitTask(ctx context.Context, _ *mcp.CallToolRequest, in submitTaskIn) (*mcp.CallToolResult, submitTaskOut, error) {
+	req := task.Request{
+		Instructions:     in.Instructions,
+		Workspace:        normalizeWorkspace(in.Workspace),
+		Outputs:          in.Output,
+		DifficultyHint:   in.DifficultyHint,
+		Model:            in.Model,
+		AllowModelSwitch: in.AllowModelSwitch,
+		ProtectedPaths:   in.ProtectedPaths,
+		Deliverables:     in.Deliverables,
+		Title:            in.Title,
+	}
+	t, err := s.engine.Submit(ctx, req)
+	if err != nil {
+		return failErr[submitTaskOut](err)
+	}
+	s.remember(t.ID)
+	return nil, submitTaskOut{
+		TaskID:              t.ID,
+		State:               string(t.State),
+		EstimatedDifficulty: string(t.EstimatedDifficulty),
+		Model:               t.Model,
+		NextStep:            submitNextStep,
+	}, nil
+}
+
+// getTaskIn is the get_task input.
+type getTaskIn struct {
+	TaskID string `json:"task_id" jsonschema:"The task id."`
+}
+
+// getTask returns the current state and summary of one task.
+func (s *Server) getTask(ctx context.Context, _ *mcp.CallToolRequest, in getTaskIn) (*mcp.CallToolResult, taskSummary, error) {
+	t, err := s.engine.Get(ctx, in.TaskID)
+	if err != nil {
+		return failErr[taskSummary](err)
+	}
+	summary := newSummary(t)
+	usage, usageErr := s.engine.TaskUsage(ctx, in.TaskID)
+	if usageErr == nil {
+		summary.Usage = appendUsageOuts(nil, usage)
+	}
+	return nil, summary, nil
+}
+
+// listTasksIn is the list_tasks input.
+type listTasksIn struct {
+	State string `json:"state,omitempty" jsonschema:"Optional state filter, for example running."`
+}
+
+// listTasksOut is the list_tasks output.
+type listTasksOut struct {
+	Tasks []taskSummary `json:"tasks"`
+}
+
+// listTasks returns the summary of every task, optionally filtered.
+func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in listTasksIn) (*mcp.CallToolResult, listTasksOut, error) {
+	var state task.State
+	if in.State != "" {
+		state = task.State(in.State)
+		if !state.Valid() {
+			return failErr[listTasksOut](errInvalid("unknown state %q", in.State))
+		}
+	}
+	tasks, err := s.engine.List(ctx, state)
+	if err != nil {
+		return failErr[listTasksOut](err)
+	}
+	out := listTasksOut{Tasks: make([]taskSummary, 0, len(tasks))}
+	for _, t := range tasks {
+		out.Tasks = append(out.Tasks, newSummary(t))
+	}
+	return nil, out, nil
+}
+
+// waitTasksIn is the wait_tasks input.
+type waitTasksIn struct {
+	TaskIDs []string `json:"task_ids,omitempty" jsonschema:"Tasks to wait for. Pass the ids you got from submit_task. Omitting them waits only for tasks submitted through this same connection."`
+	Mode    string   `json:"mode,omitempty" jsonschema:"any or all. Default all."`
+	Timeout float64  `json:"timeout,omitempty" jsonschema:"Seconds. Default 60, maximum 600."`
+}
+
+// waitTasksOut is the wait_tasks output.
+type waitTasksOut struct {
+	Tasks    []taskSummary `json:"tasks"`
+	TimedOut bool          `json:"timed_out"`
+	Pending  int           `json:"pending"`
+	NextStep string        `json:"next_step,omitempty"`
+}
+
+// waitTasks blocks until the condition is met or the timeout passes.
+func (s *Server) waitTasks(ctx context.Context, _ *mcp.CallToolRequest, in waitTasksIn) (*mcp.CallToolResult, waitTasksOut, error) {
+	mode := in.Mode
+	if mode == "" {
+		mode = "all"
+	}
+	ids := in.TaskIDs
+	if len(ids) == 0 {
+		ids = s.unreportedIDs()
+		if len(ids) == 0 {
+			return nil, waitTasksOut{Tasks: []taskSummary{}, NextStep: untrackedNextStep}, nil
+		}
+	}
+	tasks, timedOut, err := s.engine.Wait(ctx, ids, mode, in.Timeout)
+	if err != nil {
+		return failErr[waitTasksOut](err)
+	}
+	out := waitTasksOut{Tasks: make([]taskSummary, 0, len(tasks)), TimedOut: timedOut}
+	for _, t := range tasks {
+		out.Tasks = append(out.Tasks, newSummary(t))
+		if t.State.Final() {
+			s.markReported(t.ID)
+		} else {
+			out.Pending++
+		}
+	}
+	if out.Pending > 0 {
+		out.NextStep = pendingNextStep
+	}
+	return nil, out, nil
+}
+
+// remember records a task id submitted through this server.
+func (s *Server) remember(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mine = append(s.mine, id)
+}
+
+// unreportedIDs returns the tasks submitted through this server whose final
+// state wait_tasks has not yet delivered. A task that finished before the
+// agent called wait_tasks is still returned once, so its result is never lost.
+func (s *Server) unreportedIDs() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var ids []string
+	for _, id := range s.mine {
+		if !s.reported[id] {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// markReported records that wait_tasks delivered the final state of a task.
+func (s *Server) markReported(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.reported == nil {
+		s.reported = make(map[string]bool)
+	}
+	s.reported[id] = true
+}
+
+// normalizeWorkspace accepts an absolute path in either slash style (for
+// example C:/Users/me/project on Windows) and trailing separators, returning
+// the clean native form. Other values pass through so validation reports them.
+func normalizeWorkspace(path string) string {
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path)
+	}
+	return path
+}

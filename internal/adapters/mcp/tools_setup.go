@@ -1,0 +1,264 @@
+package mcp
+
+import (
+	"context"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/eipastel/aurora-dispatch/internal/setup"
+)
+
+// Configurator changes the configuration of the running server. It is
+// implemented by the setup service and defined here, where it is consumed.
+type Configurator interface {
+	// Status reports the models, keys and caps with live state.
+	Status(ctx context.Context) (setup.Status, error)
+	// Discover lists what the harness can reach, grouped by provider.
+	Discover(ctx context.Context, provider string) ([]setup.ProviderSummary, error)
+	// AddModel adds a model to the catalog.
+	AddModel(ctx context.Context, in setup.ModelInput) error
+	// RemoveModel removes a model from the catalog.
+	RemoveModel(id string) error
+	// SetCredentials registers where a provider's keys come from.
+	SetCredentials(in setup.CredentialsInput) (int, error)
+	// RemoveCredentials forgets a provider's keys.
+	RemoveCredentials(provider string) error
+	// SetAccount declares a capped account.
+	SetAccount(in setup.AccountInput) error
+	// RemoveAccount removes an account and its caps.
+	RemoveAccount(provider string) error
+}
+
+// WithConfigurator enables the setup tools on the server.
+func WithConfigurator(c Configurator) Option {
+	return func(s *Server) { s.setup = c }
+}
+
+// Option configures the server.
+type Option func(*Server)
+
+// registerSetupTools adds the configuration tools.
+func (s *Server) registerSetupTools() {
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "setup_status",
+		Description: "Show how aurora-dispatch is set up: models in preference order with their status (available, limited, capped), provider key pools and capped accounts with their current usage. Call it first when asked to connect or fix models.",
+	}, s.setupStatus)
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "discover_models",
+		Description: "List the models the harness can reach, grouped by provider, with how many are already configured. Pass a provider to list its model ids. Providers must be logged in through the harness first (opencode auth login), which only the user can do.",
+	}, s.discoverModels)
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "add_model",
+		Description: "Add a model to the catalog with the difficulty range it should receive. The catalog order is the preference order, so put free models first (position 0) and paid ones last. Nothing is built in: every model comes from this tool or the config file.",
+	}, s.addModel)
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "remove_model",
+		Description: "Remove a model from the catalog.",
+	}, s.removeModel)
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "set_credentials",
+		Description: "Register where several API keys of a provider come from, so runs rotate over them and a rate-limited key rests. Give keys_file (a text file inside the user's home, one key per line) or keys_env (variable names). Never pass a key itself: it is refused. env is the variable the harness reads the provider key from.",
+	}, s.setCredentials)
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "remove_credentials",
+		Description: "Forget a provider's key pool; it uses the harness login again.",
+	}, s.removeCredentials)
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "set_account_cap",
+		Description: "Cap a subscription account at a percentage of its session (about 5 hours) and weekly window, whoever uses it. type claude runs workers on that Claude Code login (config_dir) and reads its usage; type codex caps the ChatGPT login the harness uses. A capped account is never used, even when a task forces its model. If its usage cannot be read it is blocked.",
+	}, s.setAccountCap)
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "remove_account_cap",
+		Description: "Remove an account and its usage caps.",
+	}, s.removeAccountCap)
+}
+
+// setupOut is the shared result of the setup tools that change something.
+type setupOut struct {
+	OK      bool   `json:"ok"`
+	Message string `json:"message"`
+}
+
+// done renders a successful change.
+func done(message string) (*mcp.CallToolResult, setupOut, error) {
+	return nil, setupOut{OK: true, Message: message}, nil
+}
+
+// emptyIn is the input of tools without arguments.
+type emptyIn struct{}
+
+// setupStatusOut is the setup_status output.
+type setupStatusOut struct {
+	ConfigPath  string          `json:"config_path"`
+	Models      []statusModel   `json:"models"`
+	Credentials []statusKeys    `json:"credentials"`
+	Accounts    []statusAccount `json:"accounts"`
+}
+
+type statusModel struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Min    string `json:"min"`
+	Max    string `json:"max"`
+}
+
+type statusKeys struct {
+	Provider string `json:"provider"`
+	Env      string `json:"env"`
+	Keys     int    `json:"keys"`
+	Resting  int    `json:"resting"`
+}
+
+type statusAccount struct {
+	Provider       string  `json:"provider"`
+	Type           string  `json:"type"`
+	SessionCap     float64 `json:"session_cap_percent"`
+	WeeklyCap      float64 `json:"weekly_cap_percent"`
+	SessionPercent float64 `json:"session_percent,omitempty"`
+	WeeklyPercent  float64 `json:"weekly_percent,omitempty"`
+	Blocked        string  `json:"blocked_reason,omitempty"`
+}
+
+// setupStatus reports the whole setup.
+func (s *Server) setupStatus(ctx context.Context, _ *mcp.CallToolRequest, _ emptyIn) (*mcp.CallToolResult, setupStatusOut, error) {
+	st, err := s.setup.Status(ctx)
+	if err != nil {
+		return failErr[setupStatusOut](err)
+	}
+	out := setupStatusOut{ConfigPath: st.ConfigPath, Models: []statusModel{}, Credentials: []statusKeys{}, Accounts: []statusAccount{}}
+	for _, m := range st.Models {
+		out.Models = append(out.Models, statusModel{ID: m.ID, Status: m.Status, Min: m.Min, Max: m.Max})
+	}
+	for _, c := range st.Credentials {
+		out.Credentials = append(out.Credentials, statusKeys{Provider: c.Provider, Env: c.Env, Keys: c.Keys, Resting: c.Resting})
+	}
+	for _, a := range st.Accounts {
+		sa := statusAccount{Provider: a.Provider, Type: a.Type, SessionCap: a.SessionCap, WeeklyCap: a.WeeklyCap, Blocked: a.BlockedReason}
+		if a.UsageKnown {
+			sa.SessionPercent, sa.WeeklyPercent = a.SessionPercent, a.WeeklyPercent
+		}
+		out.Accounts = append(out.Accounts, sa)
+	}
+	return nil, out, nil
+}
+
+// discoverIn is the discover_models input.
+type discoverIn struct {
+	Provider string `json:"provider,omitempty" jsonschema:"Provider to list the model ids of. Omit for a summary of every provider."`
+}
+
+// discoverOut is the discover_models output.
+type discoverOut struct {
+	Providers []discoverProvider `json:"providers"`
+}
+
+type discoverProvider struct {
+	Provider   string   `json:"provider"`
+	Available  int      `json:"available"`
+	Configured int      `json:"configured"`
+	Models     []string `json:"models,omitempty"`
+}
+
+// discoverModels lists what the harness can reach.
+func (s *Server) discoverModels(ctx context.Context, _ *mcp.CallToolRequest, in discoverIn) (*mcp.CallToolResult, discoverOut, error) {
+	sums, err := s.setup.Discover(ctx, in.Provider)
+	if err != nil {
+		return failErr[discoverOut](err)
+	}
+	out := discoverOut{Providers: []discoverProvider{}}
+	for _, p := range sums {
+		out.Providers = append(out.Providers, discoverProvider{Provider: p.Provider, Available: p.Available, Configured: p.Configured, Models: p.Models})
+	}
+	return nil, out, nil
+}
+
+// addModelIn is the add_model input.
+type addModelIn struct {
+	ID            string `json:"id" jsonschema:"Model id, <provider>/<model>, as listed by discover_models."`
+	Min           string `json:"min" jsonschema:"Easiest difficulty routed to it: trivial, easy, medium, hard or critical."`
+	Max           string `json:"max" jsonschema:"Hardest difficulty routed to it."`
+	MaxConcurrent int    `json:"max_concurrent,omitempty" jsonschema:"Bound of the provider queue; 0 or omitted means unlimited."`
+	Position      *int   `json:"position,omitempty" jsonschema:"0-based place in the preference order; omit to append at the end."`
+}
+
+// addModel adds a model.
+func (s *Server) addModel(ctx context.Context, _ *mcp.CallToolRequest, in addModelIn) (*mcp.CallToolResult, setupOut, error) {
+	if err := s.setup.AddModel(ctx, setup.ModelInput{ID: in.ID, Min: in.Min, Max: in.Max, MaxConcurrent: in.MaxConcurrent, Position: in.Position}); err != nil {
+		return failErr[setupOut](err)
+	}
+	return done("added " + in.ID)
+}
+
+// idIn is the input of tools addressing one model or provider.
+type idIn struct {
+	ID string `json:"id" jsonschema:"The model id or provider id."`
+}
+
+// removeModel removes a model.
+func (s *Server) removeModel(_ context.Context, _ *mcp.CallToolRequest, in idIn) (*mcp.CallToolResult, setupOut, error) {
+	if err := s.setup.RemoveModel(in.ID); err != nil {
+		return failErr[setupOut](err)
+	}
+	return done("removed " + in.ID)
+}
+
+// credentialsIn is the set_credentials input.
+type credentialsIn struct {
+	Provider string   `json:"provider" jsonschema:"Provider id, the part of the model id before the slash."`
+	Env      string   `json:"env" jsonschema:"Environment variable the harness reads this provider's key from, for example GEMINI_API_KEY."`
+	KeysFile string   `json:"keys_file,omitempty" jsonschema:"Absolute path of a text file in the user's home with one key per line."`
+	KeysEnv  []string `json:"keys_env,omitempty" jsonschema:"Names of environment variables that each hold one key."`
+}
+
+// credentialsOut is the set_credentials output.
+type credentialsOut struct {
+	OK   bool `json:"ok"`
+	Keys int  `json:"keys"`
+}
+
+// setCredentials registers a provider's key sources.
+func (s *Server) setCredentials(_ context.Context, _ *mcp.CallToolRequest, in credentialsIn) (*mcp.CallToolResult, credentialsOut, error) {
+	n, err := s.setup.SetCredentials(setup.CredentialsInput{Provider: in.Provider, Env: in.Env, KeysFile: in.KeysFile, KeysEnv: in.KeysEnv})
+	if err != nil {
+		return failErr[credentialsOut](err)
+	}
+	return nil, credentialsOut{OK: true, Keys: n}, nil
+}
+
+// removeCredentials forgets a provider's keys.
+func (s *Server) removeCredentials(_ context.Context, _ *mcp.CallToolRequest, in idIn) (*mcp.CallToolResult, setupOut, error) {
+	if err := s.setup.RemoveCredentials(in.ID); err != nil {
+		return failErr[setupOut](err)
+	}
+	return done("removed the keys of " + in.ID)
+}
+
+// accountIn is the set_account_cap input.
+type accountIn struct {
+	Provider       string  `json:"provider" jsonschema:"Provider id of the account, the part of the model ids before the slash."`
+	Type           string  `json:"type" jsonschema:"claude or codex."`
+	ConfigDir      string  `json:"config_dir,omitempty" jsonschema:"CLAUDE_CONFIG_DIR of a claude account."`
+	ProbeModel     string  `json:"probe_model,omitempty" jsonschema:"Model of the small request that reads a claude account's usage; omit for the account default."`
+	SessionPercent float64 `json:"session_percent,omitempty" jsonschema:"Hard cap of the session window in percent; 0 or omitted means no cap."`
+	WeeklyPercent  float64 `json:"weekly_percent,omitempty" jsonschema:"Hard cap of the weekly window in percent; 0 or omitted means no cap."`
+}
+
+// setAccountCap declares a capped account.
+func (s *Server) setAccountCap(_ context.Context, _ *mcp.CallToolRequest, in accountIn) (*mcp.CallToolResult, setupOut, error) {
+	err := s.setup.SetAccount(setup.AccountInput{
+		Provider: in.Provider, Type: in.Type, ConfigDir: in.ConfigDir, ProbeModel: in.ProbeModel,
+		SessionPercent: in.SessionPercent, WeeklyPercent: in.WeeklyPercent,
+	})
+	if err != nil {
+		return failErr[setupOut](err)
+	}
+	return done("capped " + in.Provider)
+}
+
+// removeAccountCap removes an account.
+func (s *Server) removeAccountCap(_ context.Context, _ *mcp.CallToolRequest, in idIn) (*mcp.CallToolResult, setupOut, error) {
+	if err := s.setup.RemoveAccount(in.ID); err != nil {
+		return failErr[setupOut](err)
+	}
+	return done("removed the cap of " + in.ID)
+}

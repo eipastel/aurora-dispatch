@@ -1,0 +1,31 @@
+{
+  "store": "memory",
+  "runner": "fake",
+  "log_level": "info",
+  "models": [
+    { "id": "cheap/a", "min": "trivial", "max": "easy" },
+    { "id": "strong/b", "min": "medium", "max": "critical" }
+  ],
+  "fake": {
+    "steps": [
+      {
+        "model": "cheap/a",
+        "status": "limit_hit",
+        "detail": "rate limit reached for requests",
+        "write": { "report.md": "# Report (first half)\n" },
+        "checkpoint": {
+          "plan": "write the report in two halves",
+          "done": ["wrote the first half"],
+          "files_touched": ["report.md"],
+          "remaining": ["write the second half"],
+          "note": "keep the same file, append the second half"
+        }
+      },
+      {
+        "status": "completed",
+        "summary": "Finished the report from the checkpoint of the previous worker.",
+        "write": { "report.md": "# Report\n\nFirst half and second half.\n" }
+      }
+    ]
+  }
+}

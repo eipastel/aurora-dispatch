@@ -1,0 +1,9 @@
+{
+  "store": "sqlite",
+  "runner": "opencode",
+  "log_level": "info",
+  "models": [
+    { "id": "openrouter/z-ai/glm-5.3-flash", "min": "trivial", "max": "critical" }
+  ],
+  "opencode": { "binary": "opencode", "agent": "aurora" }
+}

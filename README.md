@@ -1,0 +1,182 @@
+# aurora-dispatch
+
+**AURORA**: **A**utomated **U**nified **R**outing & **O**rchestration of **R**easoning **A**gents.
+
+An MCP server that lets an AI agent delegate tasks to workers. It estimates how hard a task is, routes it to the best available AI model, runs it inside a workspace you define, and returns the result (code, docs, research, review). When a model hits its limit, another model continues the task from the last checkpoint.
+
+## Goals
+
+- Run many tasks in parallel, with no worker limit.
+- Pick the right model automatically, or let the caller force one.
+- Continue a task on another model when one hits its limit.
+- Respect the paths the caller marks as off-limits (communicated to the worker through its instructions; aurora-dispatch never reverts workspace changes).
+- Leave no junk behind: no summary or report files, ever.
+- Run several tasks in the same workspace in parallel without colliding with other sessions.
+
+## How it works
+
+aurora-dispatch is a ports-and-adapters Go binary. The core (`internal/core`) holds the task lifecycle, routing, guard and handoff logic. Adapters connect it to the world:
+
+| Adapter | Role |
+|---|---|
+| `adapters/mcp` | The MCP server: `submit_task`, `get_task`, `list_tasks`, `wait_tasks`, `get_result`, `cancel_task`, `resume_task`, `list_models`. |
+| `adapters/runner/opencode` | Runs each task in an [opencode](https://opencode.ai) harness with aurora-dispatch's own instructions. |
+| `adapters/runner/fake` | A scripted fake worker for tests and demos without a model. |
+| `adapters/provider/static` | Reports the configured models (for endpoints without quota APIs). |
+| `adapters/provider/fake` | Scriptable model statuses for tests. |
+| `adapters/store/sqlite` | Persistent task state (default, pure Go, no CGO). |
+| `adapters/store/memory` | In-memory state for tests. |
+| `adapters/scratch` | Run directories under `~/.aurora-dispatch/runs`, removed when tasks end. |
+
+See [docs/architecture.md](docs/architecture.md) for the design and [docs/mcp-tools.md](docs/mcp-tools.md) for the tool contract.
+
+## Build
+
+Requirements: Go 1.26 or newer (see `go.mod`), and `golangci-lint` for development.
+
+```sh
+go build ./...
+go vet ./...
+golangci-lint run
+go test -race ./...
+```
+
+The server binary is `cmd/aurora-dispatch`. Integration tests (they use fakes by default and never need credentials) run with a build tag:
+
+```sh
+go test -tags integration ./...
+```
+
+Tests that call the real model are additionally gated behind `AURORA_E2E=1` and need the opencode CLI logged in:
+
+```sh
+AURORA_E2E=1 go test -tags integration ./internal/adapters/mcp/ -run TestRealTaskEndToEnd
+```
+
+## Run
+
+Serve MCP over stdio (this is what AI agents connect to):
+
+```sh
+aurora-dispatch -config aurora-dispatch.json
+```
+
+Without `-config`, the server loads `~/.aurora-dispatch/config.json` if it exists and falls back to built-in defaults otherwise. **No model is configured out of the box**: connect your models first with the `models` subcommands (see below), then point your agent at the server.
+
+### Connecting models
+
+**Through your agent (recommended).** Log in to your providers once with `opencode auth login`, then ask your agent in plain words, for example "connect the free models first, my Gemini keys from `~/gemini-keys.txt`, and cap my friend's Claude at 35% a week". The agent uses the setup tools (`setup_status`, `discover_models`, `add_model`, `set_credentials`, `set_account_cap`); nothing is built in and no secret goes through the agent.
+
+**From the terminal:**
+
+```sh
+aurora-dispatch models available                       # what the harness can reach
+aurora-dispatch models add openrouter/z-ai/glm-5.3-flash \
+    --min trivial --max critical                     # add a model
+aurora-dispatch models list                            # the configured catalog
+aurora-dispatch models test openrouter/z-ai/glm-5.3-flash   # a trivial real prompt
+aurora-dispatch models remove openrouter/z-ai/glm-5.3-flash
+```
+
+`add` validates the id against the harness listing and persists it to `~/.aurora-dispatch/config.json` (atomic write; `-config` overrides the default path). Credentials stay inside the opencode CLI's own store; aurora-dispatch never reads them.
+
+### Inspecting usage and history
+
+```sh
+aurora-dispatch usage --since 2026-12-01T00:00:00Z     # tokens, steps, cost by model and by day
+aurora-dispatch history --last 20                      # the finished tasks
+```
+
+### Configuration
+
+```json
+{
+  "store": "sqlite",
+  "runner": "opencode",
+  "log_level": "info",
+  "retention_seconds": 86400,
+  "log_max_size_mb": 10,
+  "log_max_backups": 3,
+  "history_retention_days": 90,
+  "models": [
+    { "id": "openrouter/z-ai/glm-5.3-flash", "min": "trivial", "max": "critical" }
+  ],
+  "opencode": { "binary": "opencode", "agent": "aurora" }
+}
+```
+
+- `models` is the router's catalog in preference order: the first model whose difficulty range covers the estimate wins. `max_concurrent` optionally bounds a provider's queue (0 = unlimited).
+- `runner: "fake"` replaces the harness with a scripted fake; `fake.steps` scripts it (see [examples/](examples/README.md)).
+- `opencode.max_steps` (default 150) and `opencode.task_timeout_seconds` (default 3600) cap one worker run so a runaway task cannot burn quota. Worker tool output is also truncated (400 lines or 20 KB) and the worker is told to read narrowly, because every token in the context is paid again on each step.
+- Model credentials are never read or stored by aurora-dispatch: the opencode CLI uses its own credential store (`opencode auth login`).
+- **Several keys per provider.** `credentials` lists where the keys come from (never the keys themselves); each worker run gets the least recently used key and a rate-limited key rests before it returns:
+
+  ```json
+  "credentials": { "google": { "env": "GEMINI_API_KEY", "keys_file": "C:\\Users\\me\\gemini-keys.txt" } },
+  "limit_cooldown_minutes": 15
+  ```
+
+- **Hard usage caps.** `accounts` stops a subscription account at a percentage of its session or weekly window, whoever consumed it. `type` is `claude` (workers run on that Claude Code login through its `config_dir`, so models are `<provider>/<claude-model>`), `codex` (caps the ChatGPT login opencode uses) or `command` (a program printing `{"session_percent":n,"weekly_percent":n}`). If the usage cannot be read the account is blocked. See [ADR 0015](docs/adr/0015-key-pools-and-usage-caps.md).
+
+  ```json
+  "accounts": {
+    "claude-friend": { "type": "claude", "probe_model": "<cheapest model>", "config_dir": "C:\\Users\\me\\.claude-friend", "limits": { "session_percent": 50, "weekly_percent": 35 } },
+    "openai": { "type": "codex", "limits": { "session_percent": 75, "weekly_percent": 80 } }
+  }
+  ```
+
+### Local storage
+
+```text
+~/.aurora-dispatch/
+  config.json   operator configuration
+  state/        aurora.db: versioned SQLite store + append-only usage ledger
+  logs/         rotating structured log (task lifecycle at info level)
+  history/      index.jsonl + YYYY/MM/<task-id>.md task summaries
+  runs/         ephemeral run directories, removed when tasks end
+```
+
+The old flat layout (a database directly under `~/.aurora-dispatch`) is migrated into `state/` automatically on the next server start. See [ADR-0010](docs/adr/0010-storage-layout.md).
+
+### Registering with an AI agent
+
+Point the agent's MCP client at the binary over stdio. For example, in an agent's MCP configuration:
+
+```json
+{
+  "mcpServers": {
+    "aurora-dispatch": {
+      "command": "/usr/local/bin/aurora-dispatch",
+      "args": ["-config", "/etc/aurora-dispatch.json"]
+    }
+  }
+}
+```
+
+### Trying it without a model
+
+```sh
+aurora-dispatch -config examples/fake-demo/config.json
+```
+
+Then, from any MCP client, call `submit_task` with `instructions`, an absolute `workspace` and optional `deliverables`; the scripted fake writes the deliverables and completes (including one simulated limit handoff). [examples/README.md](examples/README.md) walks through the whole flow.
+
+## Documentation
+
+- [Vision](docs/vision.md)
+- [Architecture](docs/architecture.md)
+- [MCP tools contract](docs/mcp-tools.md)
+- [Glossary](docs/glossary.md)
+- [Roadmap](docs/roadmap.md)
+- [Backlog](docs/backlog.md)
+- [Instructions for supervisor agents](docs/usage-for-agents.md)
+- [Task history format](docs/history-format.md)
+- [Decision records](docs/adr/)
+- [Contributing](CONTRIBUTING.md)
+- [Engineering rules and agent guide](AGENTS.md)
+- [Security policy](SECURITY.md)
+- [Code of conduct](CODE_OF_CONDUCT.md)
+
+## License
+
+[MIT](LICENSE)

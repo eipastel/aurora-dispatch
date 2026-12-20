@@ -1,0 +1,53 @@
+package mcp
+
+import (
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// registerTools adds every tool of docs/mcp-tools.md to the server.
+func (s *Server) registerTools() {
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "submit_task",
+		Description: "Create a task and return immediately. The worker runs in the given workspace. Deliverables are only for files that are the real product of the task: never ask for a report or summary file, get_result already returns the summary, the changed files and the diff.",
+	}, s.submitTask)
+
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "get_task",
+		Description: "Return the current state and summary of one task.",
+	}, s.getTask)
+
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "list_tasks",
+		Description: "Return the summary of every task, optionally filtered by state.",
+	}, s.listTasks)
+
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "wait_tasks",
+		Description: "Block until the given tasks (pass the ids from submit_task) reach the requested condition or the timeout passes. If it reports pending tasks, call it again; do not end your turn while tasks run.",
+	}, s.waitTasks)
+
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "get_result",
+		Description: "Return the result bundle of a finished task.",
+	}, s.getResult)
+
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "cancel_task",
+		Description: "Stop a task and return its final state. The workspace is left as the worker left it.",
+	}, s.cancelTask)
+
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "resume_task",
+		Description: "Continue a task paused by a model limit, on the given model or on the router's choice.",
+	}, s.resumeTask)
+
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "list_models",
+		Description: "Return every configured model with status, quota and running task counts.",
+	}, s.listModels)
+
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "get_usage",
+		Description: "Aggregate the usage ledger by model and by day, with optional since/until/model filters.",
+	}, s.getUsage)
+}

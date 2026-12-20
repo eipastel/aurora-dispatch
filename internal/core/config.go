@@ -1,0 +1,45 @@
+package core
+
+import "time"
+
+// ModelConfig declares one model the router may choose, as configured by the
+// operator. The provider adapters report live status and quota on top of it.
+type ModelConfig struct {
+	// ID is <provider>/<model>.
+	ID string
+	// Min is the easiest difficulty routed to this model.
+	Min string
+	// Max is the hardest difficulty routed to this model.
+	Max string
+	// MaxConcurrent bounds how many workers may run on this model's
+	// provider at once; 0 means unlimited.
+	MaxConcurrent int
+}
+
+// Config carries everything the engine needs, injected by the composition
+// root. It is plain data: no environment reads happen here.
+type Config struct {
+	// Models lists the configured models in preference order.
+	Models []ModelConfig
+	// Retention is how long result bundles are kept.
+	Retention time.Duration
+	// PollInterval is how often waiting calls poll the store.
+	PollInterval time.Duration
+	// ResumePollInterval is how often a paused task re-checks quota.
+	ResumePollInterval time.Duration
+	// CheckpointPollInterval is how often a running task's checkpoint is
+	// read while the worker runs.
+	CheckpointPollInterval time.Duration
+}
+
+// DefaultConfig returns the documented defaults. It contains no models:
+// models come from the operator's configuration only (aurora-dispatch models
+// add), so nothing is hardcoded.
+func DefaultConfig() Config {
+	return Config{
+		Retention:              24 * time.Hour,
+		PollInterval:           250 * time.Millisecond,
+		ResumePollInterval:     30 * time.Second,
+		CheckpointPollInterval: 2 * time.Second,
+	}
+}

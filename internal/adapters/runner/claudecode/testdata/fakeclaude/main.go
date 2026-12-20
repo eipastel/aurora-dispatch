@@ -1,0 +1,31 @@
+// Command fakeclaude imitates the claude CLI stream-json output for tests.
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+func main() {
+	_, _ = io.Copy(io.Discard, os.Stdin)
+	ws := os.Getenv("AURORA_WORKSPACE")
+	file := filepath.Join(ws, "out.txt")
+	rate := func(weekly float64) {
+		fmt.Printf(`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.02,"status":"allowed"},"seven_day":{"utilization":%v,"status":"allowed"}}}}`+"\n", weekly)
+	}
+	switch os.Getenv("FAKE_MODE") {
+	case "cap":
+		rate(0.40)
+		time.Sleep(60 * time.Second)
+	case "limit":
+		fmt.Println(`{"type":"result","subtype":"success","is_error":true,"result":"You've hit your usage limit for this window","num_turns":1,"usage":{"input_tokens":3,"output_tokens":1}}`)
+		os.Exit(1)
+	default:
+		fmt.Printf(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Write","input":{"file_path":%q,"content":"hello"}}]}}`+"\n", filepath.ToSlash(file))
+		rate(0.10)
+		fmt.Println(`{"type":"result","subtype":"success","is_error":false,"result":"wrote the file","num_turns":2,"usage":{"input_tokens":10,"output_tokens":4,"cache_read_input_tokens":7,"cache_creation_input_tokens":5}}`)
+	}
+}

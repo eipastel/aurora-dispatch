@@ -1,0 +1,197 @@
+// Package claudecode implements the core runner port on top of the Claude
+// Code CLI, so a Claude subscription account can work as a worker. Each
+// provider id maps to one account through its CLAUDE_CONFIG_DIR; the login
+// stays inside the CLI and this package never opens it.
+package claudecode
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/proc"
+	"github.com/eipastel/aurora-dispatch/internal/core"
+)
+
+// DefaultTimeout caps one worker run so a runaway task cannot burn quota.
+const DefaultTimeout = time.Hour
+
+// Config configures the runner.
+type Config struct {
+	// Binary is the claude executable, default "claude".
+	Binary string
+	// Accounts maps a provider id to the CLAUDE_CONFIG_DIR of its account;
+	// an empty directory means the default login.
+	Accounts map[string]string
+	// Timeout caps one run, default DefaultTimeout.
+	Timeout time.Duration
+	// Observer receives the account usage reported during a run.
+	Observer UsageObserver
+}
+
+// Runner starts one Claude Code worker per execution.
+type Runner struct {
+	cfg    Config
+	logger *slog.Logger
+	mu     sync.RWMutex
+}
+
+// New returns a runner.
+func New(cfg Config, logger *slog.Logger) *Runner {
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+	if cfg.Binary == "" {
+		cfg.Binary = "claude"
+	}
+	if cfg.Timeout <= 0 {
+		cfg.Timeout = DefaultTimeout
+	}
+	return &Runner{cfg: cfg, logger: logger}
+}
+
+// Handles reports whether the provider of a model id is a Claude account.
+func (r *Runner) Handles(model string) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	_, ok := r.cfg.Accounts[providerOf(model)]
+	return ok
+}
+
+// SetAccounts replaces the claude accounts while the server runs.
+func (r *Runner) SetAccounts(accounts map[string]string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cfg.Accounts = accounts
+}
+
+// configDir returns the config directory of a provider's account.
+func (r *Runner) configDir(provider string) string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.cfg.Accounts[provider]
+}
+
+// providerOf returns the provider part of a <provider>/<model> id.
+func providerOf(model string) string {
+	provider, _, _ := strings.Cut(model, "/")
+	return provider
+}
+
+// modelOf returns the model part of a <provider>/<model> id.
+func modelOf(model string) string {
+	_, name, _ := strings.Cut(model, "/")
+	return name
+}
+
+// Run performs one worker execution.
+func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (core.Outcome, error) {
+	started := time.Now()
+	provider := providerOf(spec.Model)
+	runCtx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
+	defer cancel()
+	s := newStream(provider, spec.Workspace, r.cfg.Observer, cancel)
+	stderr, waitErr := r.execute(runCtx, spec, s)
+	outcome := s.outcome(spec.Model)
+	outcome.Duration = time.Since(started)
+
+	switch {
+	case ctx.Err() != nil:
+		outcome.Status, outcome.Detail = core.OutcomeFailed, "worker stopped: task cancelled"
+	case outcome.Status == core.OutcomeLimitHit:
+		// The stream already named the limit or the cap.
+	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
+		outcome.Status, outcome.Detail = core.OutcomeFailed, fmt.Sprintf("worker stopped: time limit of %s reached", r.cfg.Timeout)
+	case waitErr != nil && outcome.Status == core.OutcomeCompleted:
+		outcome.Status = core.OutcomeFailed
+		outcome.Detail = firstNonEmpty(stderr, waitErr.Error())
+		if isLimitText(outcome.Detail) {
+			outcome.Status, outcome.LimitSeen = core.OutcomeLimitHit, true
+		}
+	}
+	if outcome.Status == core.OutcomeFailed && outcome.Detail == "" {
+		outcome.Detail = "claude exited without a result"
+	}
+	r.logger.Info("claude worker finished", "task", spec.TaskID, "provider", provider, "status", outcome.Status)
+	return outcome, nil
+}
+
+// execute starts the command, sends the prompt over stdin and pumps events.
+func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, s *stream) (stderrTail string, err error) {
+	cmd := r.command(ctx, spec)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	var errBuf tail
+	cmd.Stderr = &errBuf
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return "", err
+	}
+	if err := cmd.Start(); err != nil {
+		return "", fmt.Errorf("start claude: %w", err)
+	}
+	go func() {
+		_, _ = io.WriteString(stdin, spec.Prompt)
+		_ = stdin.Close()
+	}()
+	_ = s.pump(stdout)
+	waitErr := cmd.Wait()
+	return errBuf.String(), waitErr
+}
+
+// command builds the claude invocation for one run.
+func (r *Runner) command(ctx context.Context, spec core.RunnerSpec) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, r.cfg.Binary, "-p",
+		"--output-format", "stream-json", "--verbose",
+		"--no-session-persistence",
+		"--model", modelOf(spec.Model),
+		"--system-prompt", core.WorkerInstructions,
+		"--permission-mode", "bypassPermissions",
+		"--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
+	)
+	cmd.Dir = spec.Workspace
+	cmd.Env = append(os.Environ(),
+		"AURORA_TASK_ID="+spec.TaskID,
+		"AURORA_WORKSPACE="+spec.Workspace,
+		"AURORA_CHECKPOINT_PATH="+core.PortablePath(spec.CheckpointPath),
+	)
+	if dir := r.configDir(providerOf(spec.Model)); dir != "" {
+		cmd.Env = append(cmd.Env, "CLAUDE_CONFIG_DIR="+dir)
+	}
+	proc.Configure(cmd)
+	return cmd
+}
+
+// firstNonEmpty returns the first non-empty string.
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// tail keeps the end of stderr for error reports.
+type tail struct{ buf []byte }
+
+// Write implements io.Writer, keeping the last 2000 bytes.
+func (t *tail) Write(p []byte) (int, error) {
+	t.buf = append(t.buf, p...)
+	if len(t.buf) > 2000 {
+		t.buf = t.buf[len(t.buf)-2000:]
+	}
+	return len(p), nil
+}
+
+// String returns the kept tail.
+func (t *tail) String() string { return string(t.buf) }
