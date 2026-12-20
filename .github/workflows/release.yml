@@ -1,5 +1,6 @@
 # Publishes a GitHub release when a version tag is pushed (git tag v0.2.0).
-# The release notes are the matching section of CHANGELOG.md.
+# The release notes are the matching section of CHANGELOG.md, written outside
+# the checkout so the working tree stays clean (GoReleaser refuses a dirty one).
 name: Release
 
 on:
@@ -26,14 +27,14 @@ jobs:
             $0 ~ "^## \\[" v "\\]" { found = 1; next }
             found && /^## \[/ { exit }
             found { print }
-          ' CHANGELOG.md > release-notes.md
-          if [ ! -s release-notes.md ]; then
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          if [ ! -s "$RUNNER_TEMP/release-notes.md" ]; then
             echo "CHANGELOG.md has no section for $version"
             exit 1
           fi
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
-          args: release --clean --release-notes=release-notes.md
+          args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
