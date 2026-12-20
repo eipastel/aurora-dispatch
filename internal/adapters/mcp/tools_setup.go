@@ -5,6 +5,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/eipastel/aurora-dispatch/internal/platform"
 	"github.com/eipastel/aurora-dispatch/internal/setup"
 )
 
@@ -27,6 +28,10 @@ type Configurator interface {
 	SetAccount(in setup.AccountInput) error
 	// RemoveAccount removes an account and its caps.
 	RemoveAccount(provider string) error
+	// SetPlan declares how a provider is billed.
+	SetPlan(in setup.PlanInput) error
+	// RemovePlan forgets a provider's billing plan.
+	RemovePlan(provider string) error
 }
 
 // WithConfigurator enables the setup tools on the server.
@@ -67,6 +72,14 @@ func (s *Server) registerSetupTools() {
 		Name:        "set_account_cap",
 		Description: "Cap a subscription account at a percentage of its session (about 5 hours) and weekly window, whoever uses it. type claude runs workers on that Claude Code login (config_dir) and reads its usage; type codex caps the ChatGPT login the harness uses. A capped account is never used, even when a task forces its model. If its usage cannot be read it is blocked.",
 	}, s.setAccountCap)
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "set_plan",
+		Description: "Tell Aurora how a provider is billed so get_usage can say how much of the plan was used. kind credits: a monthly credits_budget plus rates (credits per token, per model id: input for uncached prompt tokens, cache_read, output) and renew_day. kind subscription: a flat plan with no per-token price. Copy the rates from the provider's plan documentation.",
+	}, s.setPlan)
+	mcp.AddTool(s.srv, &mcp.Tool{
+		Name:        "remove_plan",
+		Description: "Forget how a provider is billed.",
+	}, s.removePlan)
 	mcp.AddTool(s.srv, &mcp.Tool{
 		Name:        "remove_account_cap",
 		Description: "Remove an account and its usage caps.",
@@ -261,4 +274,47 @@ func (s *Server) removeAccountCap(_ context.Context, _ *mcp.CallToolRequest, in 
 		return failErr[setupOut](err)
 	}
 	return done("removed the cap of " + in.ID)
+}
+
+// planIn is the set_plan input.
+type planIn struct {
+	Provider      string              `json:"provider" jsonschema:"Provider id, the part of the model ids before the slash."`
+	Label         string              `json:"label,omitempty" jsonschema:"Human name of the plan, for example its tier."`
+	Kind          string              `json:"kind" jsonschema:"credits or subscription."`
+	CreditsBudget int64               `json:"credits_budget,omitempty" jsonschema:"Credits included per period (credits plans)."`
+	RenewDay      int                 `json:"renew_day,omitempty" jsonschema:"Day of the month the period restarts, 1 to 28; omit for 1."`
+	Rates         map[string]rateJSON `json:"rates,omitempty" jsonschema:"Credits per token for each full model id (credits plans)."`
+	MaxPercent    float64             `json:"max_percent,omitempty" jsonschema:"Hard cap in percent of the budget: at the cap the provider is no longer used. Leave headroom, the estimate counts only what Aurora ran. 0 or omitted means no cap."`
+}
+
+// rateJSON is the credit price of one model per token.
+type rateJSON struct {
+	Input      float64 `json:"input" jsonschema:"Credits per uncached prompt token."`
+	CacheRead  float64 `json:"cache_read" jsonschema:"Credits per cached prompt token."`
+	CacheWrite float64 `json:"cache_write,omitempty" jsonschema:"Credits per token written to the cache."`
+	Output     float64 `json:"output" jsonschema:"Credits per generated token; reasoning tokens count as output."`
+}
+
+// setPlan declares a provider's billing plan.
+func (s *Server) setPlan(_ context.Context, _ *mcp.CallToolRequest, in planIn) (*mcp.CallToolResult, setupOut, error) {
+	rates := make(map[string]platform.RateFile, len(in.Rates))
+	for model, r := range in.Rates {
+		rates[model] = platform.RateFile{Input: r.Input, CacheRead: r.CacheRead, CacheWrite: r.CacheWrite, Output: r.Output}
+	}
+	err := s.setup.SetPlan(setup.PlanInput{
+		Provider: in.Provider, Label: in.Label, Kind: in.Kind,
+		CreditsBudget: in.CreditsBudget, RenewDay: in.RenewDay, Rates: rates, MaxPercent: in.MaxPercent,
+	})
+	if err != nil {
+		return failErr[setupOut](err)
+	}
+	return done("plan set for " + in.Provider)
+}
+
+// removePlan forgets a provider's billing plan.
+func (s *Server) removePlan(_ context.Context, _ *mcp.CallToolRequest, in idIn) (*mcp.CallToolResult, setupOut, error) {
+	if err := s.setup.RemovePlan(in.ID); err != nil {
+		return failErr[setupOut](err)
+	}
+	return done("removed the plan of " + in.ID)
 }

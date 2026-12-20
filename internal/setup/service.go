@@ -18,6 +18,7 @@ import (
 	"github.com/eipastel/aurora-dispatch/internal/core"
 	"github.com/eipastel/aurora-dispatch/internal/core/routing"
 	"github.com/eipastel/aurora-dispatch/internal/platform"
+	"github.com/eipastel/aurora-dispatch/internal/usageplan"
 )
 
 // Engine is the part of the core engine the service changes and reads.
@@ -34,6 +35,12 @@ type ClaudeAccounts interface {
 	SetAccounts(accounts map[string]string)
 }
 
+// PlanSink receives the billing plans of the configuration.
+type PlanSink interface {
+	// SetPlans replaces the known plans.
+	SetPlans(plans []usageplan.Plan)
+}
+
 // Deps are the live parts of the server the service applies changes to.
 type Deps struct {
 	// ConfigPath is the config file every change is saved to.
@@ -48,6 +55,8 @@ type Deps struct {
 	Guard *usagecap.Guard
 	// Claude receives the claude accounts.
 	Claude ClaudeAccounts
+	// Plans receives the billing plans; nil disables them.
+	Plans PlanSink
 	// Harness lists the model ids the harness can reach.
 	Harness func(ctx context.Context) ([]string, error)
 	// Logger receives diagnostics; nil discards them.
@@ -86,6 +95,7 @@ func (s *Service) Apply(cfg platform.File) {
 	s.deps.Provider.Set(declared...)
 	s.applyKeys(cfg)
 	s.applyCaps(cfg)
+	s.applyPlans(cfg)
 }
 
 // applyKeys loads the configured keys and forgets removed providers.

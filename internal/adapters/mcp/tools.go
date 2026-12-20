@@ -48,6 +48,6 @@ func (s *Server) registerTools() {
 
 	mcp.AddTool(s.srv, &mcp.Tool{
 		Name:        "get_usage",
-		Description: "Aggregate the usage ledger by model and by day, with optional since/until/model filters.",
+		Description: "Aggregate the usage ledger by model and by day, with optional since/until/model filters. The summary field explains what the usage means in each provider's own billing (share of a credit plan, subscription windows, money): when the user asks what was spent, relay the summary instead of only the dollar figures, because prepaid plans and free tiers show 0 dollars.",
 	}, s.getUsage)
 }

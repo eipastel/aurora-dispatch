@@ -116,6 +116,10 @@ type getUsageIn struct {
 type usageTotalsOut struct {
 	ByModel []usageOut    `json:"by_model"`
 	ByDay   []dayUsageOut `json:"by_day"`
+	// Summary explains the usage in plain words, per provider billing.
+	Summary string `json:"summary,omitempty"`
+	// Plans details every configured billing plan.
+	Plans []planUsageOut `json:"plans,omitempty"`
 }
 
 // dayUsageOut is one day's aggregated usage.
@@ -146,6 +150,7 @@ func (s *Server) getUsage(ctx context.Context, _ *mcp.CallToolRequest, in getUsa
 		usage := appendUsageOuts(make([]usageOut, 0, 1), []task.Usage{d.Usage})
 		out.ByDay = append(out.ByDay, dayUsageOut{Date: d.Date, Usage: usage[0]})
 	}
+	s.explainUsage(ctx, from, to, &out)
 	return nil, out, nil
 }
 

@@ -63,6 +63,10 @@ aurora-dispatch -config aurora-dispatch.json
 
 Without `-config`, the server loads `~/.aurora-dispatch/config.json` if it exists and falls back to built-in defaults otherwise. **No model is configured out of the box**: connect your models first with the `models` subcommands (see below), then point your agent at the server.
 
+### Knowing what it costs
+
+Providers bill differently: pay per token, a monthly credit plan, or a flat subscription. Tell your agent how each is billed ("my MiMo plan is 4.1 billion credits a month, renewing on the 20th, rates are in its docs") and it records it with `set_plan`. Afterwards `get_usage` explains usage per provider in its own terms, for example "about 33% of the monthly credits", instead of a misleading 0 dollars. A credit plan can also carry a hard cap ("never use more than 70% of it"), after which its models are no longer used. The figures are estimates from the tokens Aurora ran; the provider's console is the source of truth.
+
 ### Connecting models
 
 **Through your agent (recommended).** Log in to your providers once with `opencode auth login`, then ask your agent in plain words, for example "connect the free models first, my Gemini keys from `~/gemini-keys.txt`, and cap my friend's Claude at 35% a week". The agent uses the setup tools (`setup_status`, `discover_models`, `add_model`, `set_credentials`, `set_account_cap`); nothing is built in and no secret goes through the agent.

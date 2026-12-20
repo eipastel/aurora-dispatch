@@ -13,6 +13,7 @@ import (
 	"github.com/eipastel/aurora-dispatch/internal/core"
 	"github.com/eipastel/aurora-dispatch/internal/core/routing"
 	"github.com/eipastel/aurora-dispatch/internal/platform"
+	"github.com/eipastel/aurora-dispatch/internal/usageplan"
 )
 
 type fakeEngine struct{ models []core.ModelConfig }
@@ -197,3 +198,27 @@ func TestDiscoverGroupsByProvider(t *testing.T) {
 		t.Errorf("single provider = %+v", one)
 	}
 }
+
+func TestSetPlanValidatesAndApplies(t *testing.T) {
+	h := newHarness(t)
+	sink := &planSink{}
+	h.svc.deps.Plans = sink
+	if err := h.svc.SetPlan(PlanInput{Provider: "p", Kind: "credits"}); err == nil {
+		t.Error("a credits plan without budget and rates must be refused")
+	}
+	err := h.svc.SetPlan(PlanInput{Provider: "p", Label: "Lite", Kind: "credits", CreditsBudget: 100, RenewDay: 20,
+		Rates: map[string]platform.RateFile{"p/m": {Input: 3, CacheRead: 1, Output: 6}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sink.plans) != 1 || sink.plans[0].Budget != 100 || sink.plans[0].Rates["p/m"].Output != 6 {
+		t.Errorf("applied plans = %+v", sink.plans)
+	}
+	if err := h.svc.RemovePlan("p"); err != nil || len(sink.plans) != 0 {
+		t.Errorf("remove: err=%v plans=%v", err, sink.plans)
+	}
+}
+
+type planSink struct{ plans []usageplan.Plan }
+
+func (p *planSink) SetPlans(plans []usageplan.Plan) { p.plans = plans }
