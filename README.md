@@ -30,6 +30,19 @@ aurora-dispatch is a ports-and-adapters Go binary. The core (`internal/core`) ho
 
 See [docs/architecture.md](docs/architecture.md) for the design and [docs/mcp-tools.md](docs/mcp-tools.md) for the tool contract.
 
+## Install
+
+Download the archive for your system from the [latest release](https://github.com/eipastel/aurora-dispatch/releases/latest) (Windows, macOS and Linux, amd64 and arm64), check it against `checksums.txt`, and put `aurora-dispatch` somewhere on your `PATH`. Then:
+
+```sh
+aurora-dispatch version
+claude mcp add aurora-dispatch -s user -- aurora-dispatch
+```
+
+Other MCP clients run the same binary over stdio. Connect your models by talking to your agent (see below), after logging in to your providers with `opencode auth login`.
+
+**Updating:** download the new release and replace the binary (on Windows, rename the running `aurora-dispatch.exe` first if a session still has it open). Your settings and history in `~/.aurora-dispatch` carry over: the config only gains optional fields and the database migrates itself. The [changelog](CHANGELOG.md) says what changed.
+
 ## Build
 
 Requirements: Go 1.26 or newer (see `go.mod`), and `golangci-lint` for development.

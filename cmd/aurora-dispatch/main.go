@@ -41,8 +41,9 @@ import (
 	"github.com/eipastel/aurora-dispatch/internal/usageplan"
 )
 
-// version is the server version reported over MCP.
-const version = "0.1.0"
+// version is the server version reported over MCP. Release builds set it
+// from the git tag (see .goreleaser.yaml); a plain go build reports "dev".
+var version = "dev"
 
 // main dispatches the subcommands; the default is to serve MCP over stdio.
 func main() {
@@ -65,6 +66,9 @@ func dispatch() error {
 			return cli.History(args[1:])
 		case "serve":
 			return serve(args[1:])
+		case "version", "-v", "--version":
+			fmt.Println("aurora-dispatch", version)
+			return nil
 		case "-h", "--help", "help":
 			usage(os.Stdout)
 			return nil
@@ -82,6 +86,7 @@ Usage:
   aurora-dispatch models available                    list reachable models
   aurora-dispatch models add <id> --min D --max D     add a model to the catalog
   aurora-dispatch models remove <id>                  remove a model
+  aurora-dispatch version                             print the version
   aurora-dispatch models list                         list configured models
   aurora-dispatch models test <id>                    send a trivial prompt
   aurora-dispatch usage [--since T] [--until T] [--model ID]
@@ -139,7 +144,7 @@ func serve(args []string) error {
 	defer stop()
 
 	engine, service, plans := wire(cfg, *configPath, layout, logger)
-	server := auroramcp.New(engine, logger, auroramcp.WithConfigurator(service), auroramcp.WithUsageExplainer(plans))
+	server := auroramcp.New(engine, logger, auroramcp.WithConfigurator(service), auroramcp.WithUsageExplainer(plans), auroramcp.WithVersion(version))
 	err = server.Run(ctx, &mcp.StdioTransport{})
 	// Give running tasks a moment to finish their cleanup before exiting:
 	// a hard exit without it is what leaked run directories in the past.

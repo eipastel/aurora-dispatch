@@ -14,6 +14,11 @@ type UsageExplainer interface {
 	Build(ctx context.Context, now time.Time, from, to *time.Time) (usageplan.Report, error)
 }
 
+// WithVersion sets the server version reported to MCP clients.
+func WithVersion(v string) Option {
+	return func(s *Server) { s.version = v }
+}
+
 // WithUsageExplainer enables plan-aware usage reports.
 func WithUsageExplainer(u UsageExplainer) Option {
 	return func(s *Server) { s.usage = u }

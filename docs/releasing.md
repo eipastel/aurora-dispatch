@@ -1,0 +1,40 @@
+# Releasing
+
+A release is a git tag. Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`, which builds the archives with GoReleaser and publishes the GitHub release. The release notes are the matching section of `CHANGELOG.md`.
+
+## Versioning
+
+[Semantic Versioning](https://semver.org/): while the version is `0.y.z`, a new `y` may break the MCP tools or the config file; `z` is for fixes. From `1.0.0` a breaking change needs a new major version. Config files and the SQLite state stay compatible across updates: new config fields are optional and the database has versioned migrations.
+
+## Steps
+
+1. **Merge everything** that belongs in the release into `main` through pull requests. CI must be green.
+2. **Update `CHANGELOG.md` in a pull request** (title `chore: release vX.Y.Z`):
+   - Rename the `## [Unreleased]` entries into a new `## [X.Y.Z] - YYYY-MM-DD` section, grouped under Added, Changed, Fixed, Removed or Security. Write for users: what they can do now, what changed for them, anything they must do to upgrade.
+   - Leave an empty `## [Unreleased]` above it and update the links at the bottom.
+3. **Check locally** (optional, the pull request runs the same dry run in CI):
+
+   ```sh
+   goreleaser release --snapshot --clean --skip=publish
+   ```
+
+4. **Tag the merge commit and push the tag:**
+
+   ```sh
+   git checkout main && git pull
+   git tag -a vX.Y.Z -m "vX.Y.Z"
+   git push origin vX.Y.Z
+   ```
+
+5. **Watch the Release workflow.** It fails early if `CHANGELOG.md` has no section for the tag. When it passes, the release has six archives (Linux, macOS and Windows for amd64 and arm64) and `checksums.txt`.
+6. **Smoke-test one archive:** download it, run `aurora-dispatch version`, and connect it to an MCP client.
+
+A version with a suffix (`v0.2.0-rc.1`) is published as a pre-release automatically.
+
+## If a release is wrong
+
+Do not move a published tag. Fix forward with the next patch version. A release that must disappear can be deleted on GitHub, then delete its tag (`git push origin :refs/tags/vX.Y.Z`) before reusing the number.
+
+## What the build does
+
+GoReleaser (`.goreleaser.yaml`) compiles `cmd/aurora-dispatch` with `CGO_ENABLED=0` (the SQLite driver is pure Go), stamps the version into the binary (`-X main.version`), and packs each build with `LICENSE`, `README.md` and `CHANGELOG.md` (zip on Windows, tar.gz elsewhere).

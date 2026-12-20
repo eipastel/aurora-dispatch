@@ -33,6 +33,8 @@ type Server struct {
 	// usage explains usage in each provider's billing terms; nil keeps the
 	// plain ledger totals.
 	usage UsageExplainer
+	// version is reported to MCP clients.
+	version string
 }
 
 // New creates the MCP server and registers every tool of the contract.
@@ -40,11 +42,11 @@ func New(engine *core.Engine, logger *slog.Logger, opts ...Option) *Server {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	s := &Server{engine: engine, logger: logger}
+	s := &Server{engine: engine, logger: logger, version: "dev"}
 	for _, opt := range opts {
 		opt(s)
 	}
-	s.srv = mcp.NewServer(&mcp.Implementation{Name: "aurora-dispatch", Version: "0.1.0"}, &mcp.ServerOptions{Instructions: serverInstructions})
+	s.srv = mcp.NewServer(&mcp.Implementation{Name: "aurora-dispatch", Version: s.version}, &mcp.ServerOptions{Instructions: serverInstructions})
 	s.registerTools()
 	if s.setup != nil {
 		s.registerSetupTools()

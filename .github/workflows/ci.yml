@@ -31,3 +31,19 @@ jobs:
         run: go test -race ./...
       - name: Integration tests (fakes only, no credentials needed)
         run: go test -race -tags integration ./...
+
+  # Builds every release archive without publishing, so a broken release
+  # configuration is caught in a pull request and not on release day.
+  release-dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean --skip=publish
