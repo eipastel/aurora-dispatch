@@ -32,16 +32,23 @@ See [docs/architecture.md](docs/architecture.md) for the design and [docs/mcp-to
 
 ## Install
 
-Download the archive for your system from the [latest release](https://github.com/eipastel/aurora-dispatch/releases/latest) (Windows, macOS and Linux, amd64 and arm64), check it against `checksums.txt`, and put `aurora-dispatch` somewhere on your `PATH`. Then:
+**Windows** (PowerShell):
 
-```sh
-aurora-dispatch version
-claude mcp add aurora-dispatch -s user -- aurora-dispatch
+```powershell
+irm https://raw.githubusercontent.com/eipastel/aurora-dispatch/main/install.ps1 | iex
 ```
 
-Other MCP clients run the same binary over stdio. Connect your models by talking to your agent (see below), after logging in to your providers with `opencode auth login`.
+**macOS and Linux:**
 
-**Updating:** download the new release and replace the binary (on Windows, rename the running `aurora-dispatch.exe` first if a session still has it open). Your settings and history in `~/.aurora-dispatch` carry over: the config only gains optional fields and the database migrates itself. The [changelog](CHANGELOG.md) says what changed.
+```sh
+curl -fsSL https://raw.githubusercontent.com/eipastel/aurora-dispatch/main/install.sh | sh
+```
+
+The script downloads the latest release for your machine, verifies its checksum, installs the binary (Windows: `%LOCALAPPDATA%\aurora-dispatch\bin`, added to your PATH; macOS and Linux: `~/.local/bin`) and, when Claude Code is installed, registers the MCP server. Open a new Claude Code session afterwards. Run the same command again to **update**: your settings and history in `~/.aurora-dispatch` carry over, since the config only gains optional fields and the database migrates itself. The [changelog](CHANGELOG.md) says what changed.
+
+Prefer to do it by hand? Download the archive for your system from the [latest release](https://github.com/eipastel/aurora-dispatch/releases/latest), check it against `checksums.txt`, put `aurora-dispatch` on your `PATH` and run `claude mcp add aurora-dispatch -s user -- aurora-dispatch`. Other MCP clients run the same binary over stdio.
+
+Then log in to your model providers with `opencode auth login` and ask your agent to connect your models (see below).
 
 ## Build
 

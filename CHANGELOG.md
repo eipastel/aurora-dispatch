@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Added
+
+- One-command install and update: `install.ps1` (Windows) and `install.sh` (macOS and Linux) download the latest release, verify its checksum, install it and register the MCP server with Claude Code.
+
 ## [0.1.0] - 2026-12-20
 
 First public release.

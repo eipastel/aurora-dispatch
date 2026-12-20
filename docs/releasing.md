@@ -35,6 +35,10 @@ A version with a suffix (`v0.2.0-rc.1`) is published as a pre-release automatica
 
 Do not move a published tag. Fix forward with the next patch version. A release that must disappear can be deleted on GitHub, then delete its tag (`git push origin :refs/tags/vX.Y.Z`) before reusing the number.
 
+## The install scripts
+
+`install.ps1` and `install.sh` at the repository root always install the latest published release, so they need no change per release. They depend on the archive names `aurora-dispatch_<version>_<os>_<arch>` and on `checksums.txt` from `.goreleaser.yaml`: change those only together. Test a change by installing into a temporary folder with `AURORA_INSTALL_DIR` and `AURORA_SKIP_SETUP=1`.
+
 ## What the build does
 
 GoReleaser (`.goreleaser.yaml`) compiles `cmd/aurora-dispatch` with `CGO_ENABLED=0` (the SQLite driver is pure Go), stamps the version into the binary (`-X main.version`), and packs each build with `LICENSE`, `README.md` and `CHANGELOG.md` (zip on Windows, tar.gz elsewhere).
