@@ -4,9 +4,21 @@ linters:
   # standard = errcheck, govet, ineffassign, staticcheck, unused.
   default: standard
   enable:
+    - depguard
     - misspell
     - unconvert
   settings:
+    depguard:
+      rules:
+        # Ports and adapters: the dependency direction is adapters -> core.
+        core:
+          list-mode: lax
+          files:
+            - "**/internal/core/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/eipastel/aurora-dispatch/internal/adapters
+              desc: internal/core must not import adapters
     errcheck:
       # Task goroutines log errors through the engine logger; the engine's
       # deferred cleanup paths are covered by tests. CLI print failures to
