@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-21
+
+Update every running server: close the agent sessions that still use an older version, because an older server deletes the runs of the others when it starts.
+
 ### Fixed
 
 - Several server processes (one per agent session) can share one state directory: task ids are unique across them, a starting server no longer deletes the runs of the others, and the tasks of a server that stopped end as `failed` about two minutes later instead of staying open forever ([ADR-0020](docs/adr/0020-shared-state-between-server-processes.md)).
@@ -63,6 +67,7 @@ First public release.
 - A final provider error event (for example a free tier running out) is recognised as a limit and handed off, and any other error explains the failure.
 - Protected paths are read-only for workers, not off limits.
 
-[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/eipastel/aurora-dispatch/releases/tag/v0.1.0
