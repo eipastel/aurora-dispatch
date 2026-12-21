@@ -95,7 +95,7 @@ type ModelFile struct {
 	Min string `json:"min"`
 	// Max is the hardest difficulty routed to this model.
 	Max string `json:"max"`
-	// MaxConcurrent bounds the provider queue; 0 means unlimited.
+	// MaxConcurrent bounds the queue of the model; 0 means unlimited.
 	MaxConcurrent int `json:"max_concurrent,omitempty"`
 	// Status optionally marks the model limited or unavailable, for
 	// operators pausing a model. Default available.

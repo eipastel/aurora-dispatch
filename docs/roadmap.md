@@ -53,7 +53,7 @@ Gate: an end-to-end test with a provider that runs out of quota mid-task shows t
 
 ## M6 — Parallelism and hardening
 
-Many simultaneous tasks, per-provider queues, cancellation under load, race tests, failure injection.
+Many simultaneous tasks, per-model queues, cancellation under load, race tests, failure injection.
 
 Gate: 50 parallel tasks complete with no data races, no leftover run directories and no stray files in any workspace.
 

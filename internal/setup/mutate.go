@@ -16,7 +16,7 @@ type ModelInput struct {
 	ID string
 	// Min and Max bound the difficulty routed to the model.
 	Min, Max string
-	// MaxConcurrent bounds the provider queue; 0 means unlimited.
+	// MaxConcurrent bounds the queue of the model; 0 means unlimited.
 	MaxConcurrent int
 	// Position is the 0-based place in the preference order; nil appends.
 	Position *int

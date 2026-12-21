@@ -63,9 +63,9 @@ func TestFiftyParallelTasks(t *testing.T) {
 	}
 }
 
-// TestProviderQueueSerializes proves the per-provider queue: with
+// TestModelQueueSerializes proves the per-model queue: with
 // max_concurrent=1, workers on the same model never overlap.
-func TestProviderQueueSerializes(t *testing.T) {
+func TestModelQueueSerializes(t *testing.T) {
 	provider := fake.New(fake.Simple("cheap/a", "trivial", "critical"))
 	cfg := testCfg()
 	cfg.Models = []core.ModelConfig{{ID: "cheap/a", Min: "trivial", Max: "critical", MaxConcurrent: 1}}

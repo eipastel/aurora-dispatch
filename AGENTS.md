@@ -62,7 +62,7 @@ Read `docs/architecture.md` before touching the structure.
 ## Safety
 
 - The caller's protected paths are communicated to the worker through its instructions; aurora-dispatch never reverts workspace changes, because other sessions may legitimately change the same workspace in parallel. Files that are not deliverables are forbidden by the worker instructions; the summary travels only in the result bundle (ADR-0011, ADR-0008).
-- There is no worker-count limit. Concurrency is limited only by each provider's own quota, through per-provider queues. Several tasks may run in parallel in the same workspace; the caller coordinates them through the instructions (ADR-0012).
+- There is no worker-count limit. Concurrency is limited only by each provider's own quota and by the optional queue of each model (`max_concurrent`). Several tasks may run in parallel in the same workspace; the caller coordinates them through the instructions (ADR-0012).
 
 ## Changes
 

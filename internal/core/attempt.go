@@ -62,7 +62,7 @@ func (e *Engine) pollCheckpoints(ctx context.Context, taskID string, stop chan s
 func (e *Engine) attempt(ctx context.Context, t task.Task, model, runDir, brief string) Outcome {
 	release, err := e.cat.acquire(ctx, model)
 	if err != nil {
-		return Outcome{Status: OutcomeFailed, Detail: "cancelled while waiting for the provider queue"}
+		return Outcome{Status: OutcomeFailed, Detail: "cancelled while waiting for the model queue"}
 	}
 	defer release()
 	e.setRunning(t.ID, model)

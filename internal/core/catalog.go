@@ -145,7 +145,7 @@ func (c *catalog) has(id string) bool {
 }
 
 // maxConcurrent returns the configured concurrency bound of a model's
-// provider queue, 0 meaning unlimited.
+// queue, 0 meaning unlimited.
 func (c *catalog) maxConcurrent(id string) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -157,7 +157,7 @@ func (c *catalog) maxConcurrent(id string) int {
 	return 0
 }
 
-// acquire enters the provider queue of a model, honoring ctx and the
+// acquire enters the queue of a model, honoring ctx and the
 // configured bound. It returns the release function, which also leaves the
 // model's running-task count.
 func (c *catalog) acquire(ctx context.Context, id string) (func(), error) {
@@ -176,7 +176,7 @@ func (c *catalog) acquire(ctx context.Context, id string) (func(), error) {
 	}, nil
 }
 
-// acquireSlot takes one slot of the provider queue when bounded.
+// acquireSlot takes one slot of the queue when bounded.
 func (c *catalog) acquireSlot(ctx context.Context, id string) (func(), error) {
 	limit := c.maxConcurrent(id)
 	if limit <= 0 {
