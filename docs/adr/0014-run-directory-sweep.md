@@ -1,6 +1,6 @@
 # ADR-0014: Run directory sweep
 
-Date: 2026-12-19. Status: accepted.
+Date: 2026-12-19. Status: superseded by [ADR-0020](0020-shared-state-between-server-processes.md).
 
 ## Context
 

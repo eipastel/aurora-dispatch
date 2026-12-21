@@ -2,17 +2,11 @@
 
 Planned work that is **not part of the current build**. Do not implement anything here until the maintainer moves it into the roadmap. The only requirement today is that the architecture does not block it.
 
-## Release and one-click install
+## Agent integration (installer)
 
-Goal: a non-technical user downloads a GitHub release, runs it, and every AI agent on their machine can use aurora-dispatch, with no manual configuration.
+Releases and one-command install scripts exist ([releasing](releasing.md), README). The scripts register the MCP server with Claude Code only.
 
-### Release pipeline
-
-- Cut a release from GitHub (tag or release button) and have CI build and publish signed binaries for Windows, macOS and Linux (for example with GoReleaser).
-- Ship a simple installer per platform and a checksums file.
-- Changelog generated from Conventional Commits.
-
-### Agent integration (installer)
+Goal: every AI agent on the machine can use aurora-dispatch with no manual configuration.
 
 On install, aurora-dispatch registers itself with the agents found on the machine. For each supported agent it does two things:
 
@@ -32,6 +26,6 @@ Initial target agents: Claude Code, opencode, Codex, GitHub Copilot, Cursor, Ant
 
 ### Open questions
 
-- Distribution channels beyond GitHub releases (Homebrew, winget, Scoop).
+- Distribution channels beyond GitHub releases and the install scripts (Homebrew, winget, Scoop).
 - Code signing and notarization.
 - How each agent exposes its global instruction file and MCP registration, to be researched per agent when this work starts.

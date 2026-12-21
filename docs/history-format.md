@@ -55,6 +55,6 @@ C:\work\demo
 
 ## Retention
 
-`history_retention_days` (default 90) prunes the history at server startup:
-markdown files older than the window are deleted and the index is rewritten
-without their lines.
+`history_retention_days` (default 90) prunes the history at server startup and
+once a day while the server runs: markdown files older than the window are
+deleted and the index is rewritten without their lines.

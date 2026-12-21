@@ -10,20 +10,27 @@ get an acknowledgment within a week and a fix or a mitigation plan within
 
 ## Supported versions
 
-Only the latest `main` branch is supported. There are no release lines yet.
+Only the latest [release](https://github.com/eipastel/aurora-dispatch/releases/latest) and the `main` branch are supported. Fixes are not backported to older releases.
 
 ## Threat model and boundaries
 
 aurora-dispatch runs AI workers on your machine, inside workspaces you
-declare. Its guard protects workspaces against *accidents* — parallel
-sessions colliding, workers touching paths the caller marked as
-off-limits. It is **not** a security sandbox against hostile code or a
-hostile model: run untrusted work in a container or a virtual machine.
+declare. Workers run with your permissions and without permission prompts.
+The paths a caller marks as off-limits are only instructions to the worker:
+nothing enforces them and nothing is reverted. aurora-dispatch is **not** a
+security sandbox against hostile code or a hostile model: run untrusted work
+in a container or a virtual machine.
 
-Model credentials are never read, stored or logged by aurora-dispatch; the
-harness (opencode) keeps its own credentials in its own store. Secrets
-never appear in tool inputs, outputs or logs; `internal` error messages are
-scrubbed of anything but the failure itself.
+Logins (opencode, Claude Code, Codex) stay in each CLI's own store, which
+aurora-dispatch never opens. API keys you configure through `keys_file` or
+`keys_env` are different: they are read into memory and passed to the worker
+process through its environment, so the worker and the commands it runs can
+read them. They are not written to the configuration or the logs, and setup
+tools accept only references to them, never a key.
+
+While a task runs, the workspace's `opencode.json` is replaced and the
+original, which may itself hold secrets, is copied to the state directory
+(owner-only where the system supports it) until it is restored.
 
 Runtime state lives under `~/.aurora-dispatch` and is removed when tasks end.
 Result bundles (summaries, diffs, documents) are kept in the local store

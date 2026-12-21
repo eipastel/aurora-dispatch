@@ -19,7 +19,7 @@ The supervisor can start many tasks in parallel and keep working while they run.
 1. **Delegate by intent, not by model.** The caller describes the job. aurora-dispatch chooses the model. The caller may force a model, but never has to.
 2. **Never stop half way.** When a model hits its limit, another model takes over from the last checkpoint and finishes the job.
 3. **Parallel by default.** There is no cap on workers. Only each provider's own quota limits throughput.
-4. **The caller defines the boundaries.** The caller says what must not be touched, for example because another session is working there. aurora-dispatch enforces it.
+4. **The caller defines the boundaries.** The caller says what must not be touched, for example because another session is working there. aurora-dispatch passes that to the worker as instructions; it does not enforce or revert anything ([ADR-0011](adr/0011-remove-guard-revert.md)).
 5. **Leave no trace.** When a task ends, the workspace contains exactly what the task asked for. No logs, caches, sessions, checkpoints or temporary files.
 6. **Our instructions, not the harness defaults.** Workers run in an opencode-based harness driven by our own prompts and rules, replacing the harness's built-in instructions and guardrails.
 7. **Everything is replaceable.** Providers, the harness, storage and the transport are adapters behind interfaces.
@@ -35,7 +35,7 @@ The supervisor can start many tasks in parallel and keep working while they run.
 - Not a chat interface or an IDE.
 - Not a model host. It connects to models, it does not serve them.
 - Not a replacement for the supervisor. It does not plan the overall project.
-- Not a security sandbox against hostile code. The guard prevents collisions and accidents inside the workspace; run untrusted work in a container or VM.
+- Not a security sandbox against hostile code. Off-limits paths are instructions to the worker, not enforcement; run untrusted work in a container or VM.
 - Not an opencode fork. It drives the harness from outside.
 
 ## Success looks like
