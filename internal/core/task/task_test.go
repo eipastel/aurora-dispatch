@@ -3,8 +3,10 @@ package task
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestStateTransitions(t *testing.T) {
@@ -16,6 +18,8 @@ func TestStateTransitions(t *testing.T) {
 		{StateQueued, StateRunning, true},
 		{StateQueued, StateCancelled, true},
 		{StateQueued, StateCompleted, false},
+		{StateQueued, StateFailed, true},
+		{StatePausedByLimit, StateFailed, true},
 		{StateRunning, StatePausedByLimit, true},
 		{StateRunning, StateCompleted, true},
 		{StateRunning, StateFailed, true},
@@ -175,5 +179,14 @@ func TestErrorCodeOf(t *testing.T) {
 	wrapped := fmt.Errorf("context: %w", ErrInvalidState)
 	if code := CodeOf(wrapped); code != "invalid_state" {
 		t.Errorf("CodeOf wrapped = %s", code)
+	}
+}
+
+func TestProgressLineIsCutOnARuneBoundary(t *testing.T) {
+	for pad := range 4 {
+		line := Checkpoint{Plan: strings.Repeat("a", pad) + strings.Repeat("é", 200)}.ProgressLine()
+		if !utf8.ValidString(line) || len(line) > 300 {
+			t.Errorf("pad %d: invalid or too long line (%d bytes)", pad, len(line))
+		}
 	}
 }

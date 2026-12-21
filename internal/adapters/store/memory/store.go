@@ -14,7 +14,7 @@ import (
 )
 
 // Store keeps tasks, checkpoints, result bundles and the usage ledger in
-// memory.
+// memory. Like a database, it refuses calls whose context ended.
 type Store struct {
 	mu          sync.Mutex
 	tasks       map[string]task.Task
@@ -47,7 +47,10 @@ func New() *Store {
 }
 
 // PutTask creates or replaces the task record.
-func (s *Store) PutTask(_ context.Context, t task.Task) error {
+func (s *Store) PutTask(ctx context.Context, t task.Task) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.tasks[t.ID]; !ok {
@@ -58,7 +61,10 @@ func (s *Store) PutTask(_ context.Context, t task.Task) error {
 }
 
 // Task returns one task by id.
-func (s *Store) Task(_ context.Context, id string) (task.Task, error) {
+func (s *Store) Task(ctx context.Context, id string) (task.Task, error) {
+	if ctx.Err() != nil {
+		return task.Task{}, ctx.Err()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t, ok := s.tasks[id]
@@ -70,7 +76,10 @@ func (s *Store) Task(_ context.Context, id string) (task.Task, error) {
 
 // Tasks returns all tasks, optionally filtered by state, in submission
 // order.
-func (s *Store) Tasks(_ context.Context, state task.State) ([]task.Task, error) {
+func (s *Store) Tasks(ctx context.Context, state task.State) ([]task.Task, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]task.Task, 0, len(s.order))
@@ -85,7 +94,10 @@ func (s *Store) Tasks(_ context.Context, state task.State) ([]task.Task, error) 
 }
 
 // PutCheckpoint records a checkpoint for the task.
-func (s *Store) PutCheckpoint(_ context.Context, taskID string, cp task.Checkpoint) error {
+func (s *Store) PutCheckpoint(ctx context.Context, taskID string, cp task.Checkpoint) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.tasks[taskID]; !ok {
@@ -96,7 +108,10 @@ func (s *Store) PutCheckpoint(_ context.Context, taskID string, cp task.Checkpoi
 }
 
 // LatestCheckpoint returns the most recent checkpoint, if any.
-func (s *Store) LatestCheckpoint(_ context.Context, taskID string) (task.Checkpoint, bool, error) {
+func (s *Store) LatestCheckpoint(ctx context.Context, taskID string) (task.Checkpoint, bool, error) {
+	if ctx.Err() != nil {
+		return task.Checkpoint{}, false, ctx.Err()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	list := s.checkpoints[taskID]
@@ -107,7 +122,10 @@ func (s *Store) LatestCheckpoint(_ context.Context, taskID string) (task.Checkpo
 }
 
 // PutResult stores the result bundle with its retention deadline.
-func (s *Store) PutResult(_ context.Context, taskID string, bundle task.ResultBundle, retainUntil time.Time) error {
+func (s *Store) PutResult(ctx context.Context, taskID string, bundle task.ResultBundle, retainUntil time.Time) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.results[taskID] = resultRecord{bundle: bundle, retainUntil: retainUntil}
@@ -115,7 +133,10 @@ func (s *Store) PutResult(_ context.Context, taskID string, bundle task.ResultBu
 }
 
 // Result returns the stored bundle, false when absent or expired.
-func (s *Store) Result(_ context.Context, taskID string) (task.ResultBundle, bool, error) {
+func (s *Store) Result(ctx context.Context, taskID string) (task.ResultBundle, bool, error) {
+	if ctx.Err() != nil {
+		return task.ResultBundle{}, false, ctx.Err()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	record, ok := s.results[taskID]
@@ -126,7 +147,10 @@ func (s *Store) Result(_ context.Context, taskID string) (task.ResultBundle, boo
 }
 
 // AddUsage appends one usage entry to the append-only ledger.
-func (s *Store) AddUsage(_ context.Context, taskID string, u task.Usage, at time.Time) error {
+func (s *Store) AddUsage(ctx context.Context, taskID string, u task.Usage, at time.Time) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.usage = append(s.usage, usageRecord{taskID: taskID, usage: u, at: at})
@@ -134,7 +158,10 @@ func (s *Store) AddUsage(_ context.Context, taskID string, u task.Usage, at time
 }
 
 // TaskUsage returns every recorded usage entry of one task.
-func (s *Store) TaskUsage(_ context.Context, taskID string) ([]task.Usage, error) {
+func (s *Store) TaskUsage(ctx context.Context, taskID string) ([]task.Usage, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []task.Usage
@@ -148,13 +175,15 @@ func (s *Store) TaskUsage(_ context.Context, taskID string) ([]task.Usage, error
 
 // UsageTotals aggregates the ledger, filtered and grouped. Nil bounds mean
 // unbounded.
-func (s *Store) UsageTotals(_ context.Context, from, to *time.Time, model string) (core.UsageTotals, error) {
+func (s *Store) UsageTotals(ctx context.Context, from, to *time.Time, model string) (core.UsageTotals, error) {
+	if ctx.Err() != nil {
+		return core.UsageTotals{}, ctx.Err()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	totals := core.UsageTotals{ByModel: []task.Usage{}, ByDay: []core.DayUsage{}}
 	byModel := map[string]*task.Usage{}
 	byDay := map[string]*task.Usage{}
-	days := map[string]bool{}
 	for _, r := range s.usage {
 		if from != nil && r.at.Before(*from) {
 			continue
@@ -168,7 +197,6 @@ func (s *Store) UsageTotals(_ context.Context, from, to *time.Time, model string
 		aggregateInto(byModel, r.usage.Model, r.usage)
 		day := r.at.UTC().Format("2006-01-02")
 		aggregateInto(byDay, day, r.usage)
-		days[day] = true
 	}
 	for _, m := range sortedKeys(byModel) {
 		u := *byModel[m]
@@ -180,7 +208,6 @@ func (s *Store) UsageTotals(_ context.Context, from, to *time.Time, model string
 		u.Model = ""
 		totals.ByDay = append(totals.ByDay, core.DayUsage{Date: day, Usage: u})
 	}
-	_ = days
 	return totals, nil
 }
 
@@ -202,6 +229,27 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// PurgeExpired deletes expired result bundles and the checkpoints of
+// finished tasks.
+func (s *Store) PurgeExpired(ctx context.Context, now time.Time) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, record := range s.results {
+		if now.After(record.retainUntil) {
+			delete(s.results, id)
+		}
+	}
+	for id := range s.checkpoints {
+		if s.tasks[id].State.Final() {
+			delete(s.checkpoints, id)
+		}
+	}
+	return nil
 }
 
 // Close releases resources; nothing to release in memory.

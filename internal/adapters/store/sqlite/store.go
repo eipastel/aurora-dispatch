@@ -31,17 +31,15 @@ func Open(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("sqlite: create dir: %w", err)
 	}
-	db, err := sql.Open("sqlite", path)
+	// Pragmas in the DSN apply to every pooled connection; the driver runs
+	// busy_timeout first, so switching to WAL also waits for other processes.
+	db, err := sql.Open("sqlite", path+"?_busy_timeout=5000&_pragma=journal_mode(WAL)")
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: open: %w", err)
 	}
 	// modernc.org/sqlite allows one writer; serialize writes and bound the
 	// connection pool to avoid SQLITE_BUSY under parallel tasks.
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;`); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("sqlite: pragma: %w", err)
-	}
 	if err := migrate(db); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -151,7 +149,9 @@ func (s *Store) Task(ctx context.Context, id string) (task.Task, error) {
 
 // Tasks returns all tasks, optionally filtered by state, newest last.
 func (s *Store) Tasks(ctx context.Context, state task.State) ([]task.Task, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT data FROM tasks ORDER BY updated_at ASC, id ASC`)
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT data FROM tasks WHERE ? = '' OR state = ? ORDER BY updated_at ASC, id ASC`,
+		string(state), string(state))
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: list tasks: %w", err)
 	}
@@ -165,9 +165,6 @@ func (s *Store) Tasks(ctx context.Context, state task.State) ([]task.Task, error
 		var t task.Task
 		if err := json.Unmarshal([]byte(data), &t); err != nil {
 			return nil, fmt.Errorf("sqlite: decode task: %w", err)
-		}
-		if state != "" && t.State != state {
-			continue
 		}
 		out = append(out, t)
 	}

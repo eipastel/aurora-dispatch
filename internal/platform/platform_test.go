@@ -131,3 +131,16 @@ func TestValidateCredentialsNeedEnv(t *testing.T) {
 		t.Errorf("valid credentials rejected: %v", err)
 	}
 }
+
+// startup_timeout_seconds was removed: files that still set it must load.
+func TestLoadIgnoresRemovedFields(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	old := `{"opencode": {"binary": "oc", "startup_timeout_seconds": 60}}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil || cfg.OpenCode.Binary != "oc" {
+		t.Errorf("opencode = %+v, err = %v", cfg.OpenCode, err)
+	}
+}

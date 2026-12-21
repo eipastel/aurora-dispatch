@@ -24,9 +24,9 @@ const (
 
 // transitions lists the legal moves of the lifecycle.
 var transitions = map[State][]State{
-	StateQueued:        {StateRunning, StateCancelled},
+	StateQueued:        {StateRunning, StateFailed, StateCancelled},
 	StateRunning:       {StatePausedByLimit, StateCompleted, StateFailed, StateCancelled},
-	StatePausedByLimit: {StateRunning, StateCancelled},
+	StatePausedByLimit: {StateRunning, StateFailed, StateCancelled},
 }
 
 // Final reports whether the state ends the task.

@@ -16,6 +16,7 @@ import (
 //	  logs/         rotating structured log files
 //	  history/      task history (index.jsonl and YYYY/MM/<task-id>.md)
 //	  runs/         ephemeral run directories, deleted when tasks end
+//	  harness/      originals of workspace configs replaced during runs
 type Layout struct {
 	// StateDir is the root of the layout.
 	StateDir string
@@ -41,6 +42,10 @@ func (l Layout) HistoryDir() string { return filepath.Join(l.StateDir, "history"
 
 // RunsDir is the ephemeral run directory base.
 func (l Layout) RunsDir() string { return filepath.Join(l.StateDir, "runs") }
+
+// HarnessDir is where the workspace harness configs are backed up while a
+// run replaces them (ADR-0021).
+func (l Layout) HarnessDir() string { return filepath.Join(l.StateDir, "harness") }
 
 // legacyDatabaseFile is where the store lived before the state/ layout.
 func (l Layout) legacyDatabaseFile() string {

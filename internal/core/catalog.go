@@ -125,6 +125,13 @@ func (c *catalog) restProvider(provider string, until time.Time) {
 	}
 }
 
+// wake ends every rest, when the supervisor says quota is back.
+func (c *catalog) wake() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.resting)
+}
+
 // has reports whether a model id is configured.
 func (c *catalog) has(id string) bool {
 	c.mu.Lock()

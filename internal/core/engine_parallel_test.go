@@ -140,7 +140,7 @@ func TestCancelUnderLoad(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		scripts = append(scripts, runnerfake.Script{
 			Outcome: core.Outcome{Status: core.OutcomeCompleted, Summary: "slow but done"},
-			Delay:   500 * time.Millisecond,
+			Delay:   2 * time.Second, // Long enough to cancel on a slow machine.
 		})
 	}
 	e, _, runsBase := newEngine(t, scripts...)

@@ -39,6 +39,9 @@ type Config struct {
 	// CheckpointPollInterval is how often a running task's checkpoint is
 	// read while the worker runs.
 	CheckpointPollInterval time.Duration
+	// HeartbeatInterval is how often the engine proves to other server
+	// processes that its tasks are alive. Zero means 30 seconds.
+	HeartbeatInterval time.Duration
 }
 
 // DefaultConfig returns the documented defaults. It contains no models:

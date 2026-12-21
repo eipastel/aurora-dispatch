@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eipastel/aurora-dispatch/internal/core/routing"
 	"github.com/eipastel/aurora-dispatch/internal/core/task"
 )
 
@@ -135,99 +134,4 @@ func (e *Engine) setRunning(id, model string) {
 		e.logger.Error("store running transition", "task", id, "error", err)
 	}
 	e.logger.Info("worker started", "task", id, "model", model)
-}
-
-// recordLimitPause moves a task to paused_by_limit and returns the record.
-func (e *Engine) recordLimitPause(t task.Task, model string) task.Task {
-	ctx := context.Background()
-	stored, err := e.store.Task(ctx, t.ID)
-	if err != nil {
-		e.logger.Error("load task for limit pause", "task", t.ID, "error", err)
-		return t
-	}
-	stored.State = task.StatePausedByLimit
-	stored.Model = model
-	stored.UpdatedAt = e.now()
-	if err := e.store.PutTask(ctx, stored); err != nil {
-		e.logger.Error("store limit pause", "task", t.ID, "error", err)
-	}
-	return stored
-}
-
-// recordHandoff stores a model change on the task record.
-func (e *Engine) recordHandoff(t task.Task, from, to, reason string) task.Task {
-	ctx := context.Background()
-	stored, err := e.store.Task(ctx, t.ID)
-	if err != nil {
-		e.logger.Error("load task for handoff", "task", t.ID, "error", err)
-		return t
-	}
-	stored.HandoffCount++
-	stored.Handoffs = append(stored.Handoffs, task.HandoffRecord{
-		FromModel: from,
-		ToModel:   to,
-		Reason:    reason,
-		At:        e.now(),
-	})
-	stored.Model = to
-	stored.UpdatedAt = e.now()
-	if err := e.store.PutTask(ctx, stored); err != nil {
-		e.logger.Error("store handoff", "task", t.ID, "error", err)
-	}
-	e.logger.Info("task handed off", "task", t.ID, "from", from, "to", to, "reason", reason)
-	return stored
-}
-
-// pauseAndWait parks a task until a model becomes available, the supervisor
-// resumes it, or the context ends. It returns whether to continue and the
-// possibly updated task record.
-func (e *Engine) pauseAndWait(ctx context.Context, lt *liveTask, t task.Task, tried map[string]bool, reason string) (bool, task.Task) {
-	ticker := time.NewTicker(e.cfg.ResumePollInterval)
-	defer ticker.Stop()
-	for {
-		models, err := e.cat.snapshot(ctx, e.now())
-		if err == nil && e.selectable(models, t, tried) {
-			return true, e.markResumed(t)
-		}
-		select {
-		case <-ctx.Done():
-			return false, t
-		case <-lt.resume:
-			updated, err := e.store.Task(context.Background(), t.ID)
-			if err != nil {
-				e.logger.Error("reload task after resume", "task", t.ID, "error", err)
-				return true, t
-			}
-			return true, e.markResumed(updated)
-		case <-ticker.C:
-		}
-	}
-}
-
-// selectable reports whether the wait can end: the router must be able to
-// pick a model, and a forced model that may not switch must additionally be
-// reported available again.
-func (e *Engine) selectable(models []routing.ModelInfo, t task.Task, tried map[string]bool) bool {
-	chosen, err := routing.Select(models, t.EstimatedDifficulty, t.ForcedModel, tried)
-	if err != nil {
-		return false
-	}
-	if t.ForcedModel != "" && !t.AllowModelSwitch {
-		return chosen.Status == routing.ModelAvailable
-	}
-	return true
-}
-
-// markResumed stores the running transition after a pause.
-func (e *Engine) markResumed(t task.Task) task.Task {
-	ctx := context.Background()
-	if t.State == task.StateRunning {
-		return t
-	}
-	t.State = task.StateRunning
-	t.UpdatedAt = e.now()
-	if err := e.store.PutTask(ctx, t); err != nil {
-		e.logger.Error("store resume transition", "task", t.ID, "error", err)
-	}
-	return t
 }
