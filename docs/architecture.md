@@ -14,10 +14,16 @@ internal/
   adapters/               implementations of the core's ports
     mcp/                  MCP server: tools mapped to use cases
     provider/<name>/      one package per AI provider
-    runner/<name>/        worker harness (opencode first)
+    runner/<name>/        worker harness (opencode, claudecode, fake)
+    runner/proc, lines/   process trees and output reading for harnesses
+    runner/configbackup/  durable backup of files a run replaces
     store/<name>/         task state storage
     history/              standardized task history writer
     scratch/              runtime directory and cleanup
+    credentials/          API key pool
+    usagecap/             subscription usage and hard caps
+  setup/                  configuration changes while the server runs
+  usageplan/              usage in each provider's billing terms
   cli/                    local subcommands: models, usage, history
   platform/               configuration and logging setup
 docs/                     this file and docs/adr/ (decision records)
@@ -53,11 +59,11 @@ A call to submit returns a task id immediately. The caller polls status or waits
 
 ## Concurrency
 
-There is no cap on workers. Provider quotas are the only limit, handled by a queue per provider. Several tasks may run in parallel in the same workspace; the caller coordinates them through the task instructions, listing protected paths and each task's own files ([ADR-0012](adr/0012-parallel-same-workspace.md)).
+There is no cap on workers. Provider quotas are the only limit, unless a model sets `max_concurrent`, which queues tasks per model (not per provider). Several tasks may run in parallel in the same workspace; the caller coordinates them through the task instructions, listing protected paths and each task's own files ([ADR-0012](adr/0012-parallel-same-workspace.md)).
 
 ## Clean runs
 
-Runtime state lives in `~/.aurora-dispatch/runs/<task-id>` and is deleted when the task ends, on success, failure and cancellation. The workspace only receives the deliverables the task asked for: the worker instructions forbid summary, report or note files ([ADR-0008](adr/0008-no-report-files.md)). aurora-dispatch never reverts or otherwise touches the workspace after a task ends, because other sessions may be working in it ([ADR-0011](adr/0011-remove-guard-revert.md)). Run directories leaked by a process that died mid-task are swept at the next startup ([ADR-0014](adr/0014-run-directory-sweep.md)).
+Runtime state lives in `~/.aurora-dispatch/runs/<task-id>` and is deleted when the task ends, on success, failure and cancellation. The workspace only receives the deliverables the task asked for: the worker instructions forbid summary, report or note files ([ADR-0008](adr/0008-no-report-files.md)). aurora-dispatch never reverts or otherwise touches the workspace after a task ends, because other sessions may be working in it ([ADR-0011](adr/0011-remove-guard-revert.md)). Run directories leaked by a process that died mid-task are removed by another server's maintenance pass, which also fails their tasks ([ADR-0020](adr/0020-shared-state-between-server-processes.md)). The opencode harness replaces `opencode.json` while a task runs; the original is backed up outside the workspace and restored even after a killed process ([ADR-0021](adr/0021-durable-harness-config-backup.md)).
 
 ## Local storage
 

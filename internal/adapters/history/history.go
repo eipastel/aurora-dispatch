@@ -215,6 +215,11 @@ func Prune(dir string, days int, now time.Time) error {
 		seen[e.TaskID] = true
 		keep = append(keep, e)
 	}
+	// Other server processes append to the index, so it is rewritten only
+	// when something expired.
+	if len(keep) == len(entries) {
+		return nil
+	}
 	return rewriteIndex(dir, keep)
 }
 
@@ -254,5 +259,26 @@ func rewriteIndex(dir string, keep []indexLine) error {
 		b.Write(data)
 		b.WriteByte('\n')
 	}
-	return os.WriteFile(path, []byte(b.String()), 0o644)
+	return replaceFile(path, b.String())
+}
+
+// replaceFile swaps the content of path at once, so no reader sees half of
+// it.
+func replaceFile(path, content string) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "index-*.tmp")
+	if err != nil {
+		return fmt.Errorf("history: create temp index: %w", err)
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }() // No-op after the rename.
+	_, err = tmp.WriteString(content)
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("history: write temp index: %w", err)
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return fmt.Errorf("history: replace index: %w", err)
+	}
+	return nil
 }

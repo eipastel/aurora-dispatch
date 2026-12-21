@@ -7,6 +7,27 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Fixed
+
+- Several server processes (one per agent session) can share one state directory: task ids are unique across them, a starting server no longer deletes the runs of the others, and the tasks of a server that stopped end as `failed` about two minutes later instead of staying open forever ([ADR-0020](docs/adr/0020-shared-state-between-server-processes.md)).
+- Cancelled and shut-down tasks reach their final state with the SQLite store instead of staying `running`.
+- A model that hit its limit is used again by the same task once its quota returns, and `resume_task` retries it. Before, a task with a single model stayed paused forever.
+- The workspace's own `opencode.json` survives a killed server and two servers working in the same workspace ([ADR-0021](docs/adr/0021-durable-harness-config-backup.md)).
+- Tasks checking a usage cap at the same time share one paid reading per account instead of making one each.
+- A very long output line of a worker no longer stalls the task until its time limit.
+- `history_retention_days` is applied, and expired results and the checkpoints of finished tasks are deleted from the database.
+- `get_result` works as soon as a task is reported finished.
+- Shortened texts no longer end in half a character.
+
+### Changed
+
+- A state database that cannot be opened stops the server with an error instead of silently keeping tasks in memory.
+- Release binaries are built with Go 1.26.12, which fixes known vulnerabilities of the standard library.
+
+### Removed
+
+- The `opencode.startup_timeout_seconds` option, which had no effect. Configuration files that still set it load as before.
+
 ## [0.1.1] - 2026-12-20
 
 ### Fixed

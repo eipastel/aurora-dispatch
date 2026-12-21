@@ -75,32 +75,6 @@ func (r *Runs) ReadCheckpoint(taskID string) (task.Checkpoint, bool, error) {
 	return cp, true, nil
 }
 
-// SweepStale removes run directories that do not belong to an active task.
-// It runs at server startup, when no task of this server is active yet:
-// leftover directories are leaks from a previous process that exited without
-// finishing its tasks. Active task ids (normally empty at startup) are
-// protected.
-func (r *Runs) SweepStale(active map[string]bool) (int, error) {
-	entries, err := os.ReadDir(r.base)
-	if os.IsNotExist(err) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("scratch: read run base: %w", err)
-	}
-	removed := 0
-	for _, entry := range entries {
-		if active[entry.Name()] {
-			continue
-		}
-		if err := os.RemoveAll(filepath.Join(r.base, entry.Name())); err != nil {
-			return removed, fmt.Errorf("scratch: sweep %s: %w", entry.Name(), err)
-		}
-		removed++
-	}
-	return removed, nil
-}
-
 // WriteCheckpointFile writes a checkpoint JSON file, the way tests and
 // workers produce one.
 func WriteCheckpointFile(path string, cp task.Checkpoint) error {

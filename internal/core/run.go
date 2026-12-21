@@ -2,12 +2,10 @@ package core
 
 import (
 	"context"
-	"fmt"
+	"time"
 
 	"github.com/eipastel/aurora-dispatch/internal/core/handoff"
-	"github.com/eipastel/aurora-dispatch/internal/core/routing"
 	"github.com/eipastel/aurora-dispatch/internal/core/task"
-	"time"
 )
 
 // attemptState accumulates what happened across the attempts of one task.
@@ -19,7 +17,7 @@ type attemptState struct {
 
 // loopState carries the attempt-loop memory between cycles.
 type loopState struct {
-	tried       map[string]bool
+	excluded    exclusions
 	brief       string
 	lastModel   string
 	pauseReason string
@@ -47,9 +45,7 @@ func (e *Engine) execute(ctx context.Context, t task.Task, lt *liveTask) {
 
 // cleanup removes the run directory and the live handle of a task.
 func (e *Engine) cleanup(id string) {
-	if err := e.scratch.Cleanup(id); err != nil {
-		e.logger.Error("scratch cleanup failed", "task", id, "error", err)
-	}
+	e.removeRun(id)
 	e.mu.Lock()
 	delete(e.live, id)
 	e.mu.Unlock()
@@ -64,7 +60,8 @@ func (e *Engine) run(ctx context.Context, t task.Task, lt *liveTask) {
 		e.finalizeFailed(ctx, t, st, err.Error())
 		return
 	}
-	ls := &loopState{tried: make(map[string]bool)}
+	e.beat(t.ID)
+	ls := &loopState{excluded: exclusions{}}
 	for e.step(ctx, lt, &t, st, ls, runDir) {
 	}
 }
@@ -76,7 +73,7 @@ func (e *Engine) step(ctx context.Context, lt *liveTask, t *task.Task, st *attem
 		e.finalizeCancelled(ctx, *t, st)
 		return false
 	}
-	model, err := e.pickModel(ctx, *t, ls.tried)
+	model, err := e.pickModel(ctx, *t, ls.excluded)
 	if err != nil {
 		return e.resumeFromNoModel(ctx, lt, t, st, ls, err)
 	}
@@ -86,8 +83,10 @@ func (e *Engine) step(ctx context.Context, lt *liveTask, t *task.Task, st *attem
 	}
 	ls.lastModel = model
 	outcome := e.attemptWithCheckpointPolling(ctx, *t, model, runDir, ls.brief)
-	e.recordUsage(ctx, (*t).ID, outcome)
-	st.usage = append(st.usage, outcome.Usage)
+	if outcome.Usage.Model != "" { // Empty when no worker reported anything.
+		e.recordUsage(ctx, (*t).ID, outcome)
+		st.usage = append(st.usage, outcome.Usage)
+	}
 	st.files = mergeChanges(st.files, outcome.FilesChanged)
 	if outcome.Diff != "" {
 		st.diffs = append(st.diffs, outcome.Diff)
@@ -122,7 +121,8 @@ func (e *Engine) step(ctx context.Context, lt *liveTask, t *task.Task, st *attem
 // resumeFromNoModel parks the task until a model is available or the
 // context ends.
 func (e *Engine) resumeFromNoModel(ctx context.Context, lt *liveTask, t *task.Task, st *attemptState, ls *loopState, err error) bool {
-	cont, updated := e.pauseAndWait(ctx, lt, *t, ls.tried, modelUnavailableReason(err))
+	e.logger.Info("task waiting for a model", "task", t.ID, "reason", err.Error())
+	cont, updated := e.pauseAndWait(ctx, lt, *t, ls)
 	if !cont {
 		e.finalizeCancelled(ctx, *t, st)
 		return false
@@ -134,16 +134,16 @@ func (e *Engine) resumeFromNoModel(ctx context.Context, lt *liveTask, t *task.Ta
 // resumeFromLimit records the limit pause, builds the handoff brief and
 // parks the task until a model is available or the supervisor resumes it.
 func (e *Engine) resumeFromLimit(ctx context.Context, lt *liveTask, t *task.Task, st *attemptState, ls *loopState, model string, outcome Outcome) bool {
-	*t = e.recordLimitPause(*t, model)
 	e.restAfterLimit(model, outcome)
+	// Excluded before the pause is published, so a quota that returns right
+	// after it is noticed.
+	e.exclude(ctx, ls.excluded, model, outcome)
+	*t = e.recordLimitPause(*t, model)
 	ls.pauseReason = outcome.Detail
 	cp, _, _ := e.scratch.ReadCheckpoint((*t).ID)
 	ls.brief = buildBrief(*t, cp, model, outcome.Detail, e.now())
-	if !outcome.RetrySameModel {
-		ls.tried = triedFor(*t, model, ls.tried)
-	}
 	e.logger.Info("task paused by limit", "task", (*t).ID, "model", model)
-	cont, updated := e.pauseAndWait(ctx, lt, *t, ls.tried, outcome.Detail)
+	cont, updated := e.pauseAndWait(ctx, lt, *t, ls)
 	if !cont {
 		e.finalizeCancelled(ctx, *t, st)
 		return false
@@ -176,6 +176,8 @@ func (e *Engine) restAfterLimit(model string, outcome Outcome) {
 
 // recordUsage appends one attempt's consumption to the ledger.
 func (e *Engine) recordUsage(ctx context.Context, taskID string, outcome Outcome) {
+	ctx, cancel := finalContext(ctx)
+	defer cancel()
 	if err := e.store.AddUsage(ctx, taskID, outcome.Usage, e.now()); err != nil {
 		e.logger.Error("record usage failed", "task", taskID, "error", err)
 	}
@@ -200,49 +202,6 @@ func mergeChanges(current []task.FileChange, added []task.FileChange) []task.Fil
 		}
 	}
 	return merged
-}
-
-// triedFor decides which models are excluded after a limit hit. A forced
-// model without switching is retried after its quota resets, so it is not
-// excluded.
-func triedFor(t task.Task, hit string, tried map[string]bool) map[string]bool {
-	if t.ForcedModel == hit && !t.AllowModelSwitch {
-		return tried
-	}
-	next := make(map[string]bool, len(tried)+1)
-	for id := range tried {
-		next[id] = true
-	}
-	next[hit] = true
-	return next
-}
-
-// pickModel selects the model for the next attempt.
-func (e *Engine) pickModel(ctx context.Context, t task.Task, tried map[string]bool) (string, error) {
-	models, err := e.cat.snapshot(ctx, e.now())
-	if err != nil {
-		return "", err
-	}
-	chosen, err := routing.Select(models, t.EstimatedDifficulty, t.ForcedModel, tried)
-	if err != nil {
-		return "", err
-	}
-	// A forced model is never run while its account is capped: the task
-	// waits for it, or moves to another model when switching is allowed.
-	if t.ForcedModel != "" && chosen.Status == routing.ModelCapped {
-		if !t.AllowModelSwitch {
-			return "", fmt.Errorf("%w: %s is %s", routing.ErrNoModel, chosen.ID, chosen.Status)
-		}
-		if chosen, err = routing.Select(models, t.EstimatedDifficulty, "", tried); err != nil {
-			return "", err
-		}
-	}
-	return chosen.ID, nil
-}
-
-// modelUnavailableReason renders a pause reason from a selection error.
-func modelUnavailableReason(err error) string {
-	return fmt.Sprintf("no model available: %v", err)
 }
 
 // buildBrief wraps the handoff package so callers stay small.

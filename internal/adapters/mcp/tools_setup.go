@@ -190,7 +190,7 @@ type addModelIn struct {
 	ID            string `json:"id" jsonschema:"Model id, <provider>/<model>, as listed by discover_models."`
 	Min           string `json:"min" jsonschema:"Easiest difficulty routed to it: trivial, easy, medium, hard or critical."`
 	Max           string `json:"max" jsonschema:"Hardest difficulty routed to it."`
-	MaxConcurrent int    `json:"max_concurrent,omitempty" jsonschema:"Bound of the provider queue; 0 or omitted means unlimited."`
+	MaxConcurrent int    `json:"max_concurrent,omitempty" jsonschema:"How many tasks may run at once on this model; 0 or omitted means unlimited."`
 	Position      *int   `json:"position,omitempty" jsonschema:"0-based place in the preference order; omit to append at the end."`
 }
 

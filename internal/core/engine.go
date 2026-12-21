@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"os"
@@ -29,6 +31,17 @@ type Engine struct {
 	live    map[string]*liveTask
 	idSeq   int
 	idStamp string
+	// idNonce tells apart the ids of server processes sharing one store.
+	idNonce string
+
+	// runsMu keeps heartbeats and run directory removal from overlapping.
+	runsMu   sync.Mutex
+	beatStop chan struct{}
+	beatDone chan struct{}
+	stopBeat sync.Once
+
+	maintMu  sync.Mutex
+	observed map[string]observation
 }
 
 // liveTask carries the runtime handles of one submitted task.
@@ -72,15 +85,25 @@ func NewEngine(cfg Config, store Store, scratch Scratch, runner Runner, provider
 		logger:    logger,
 		now:       time.Now,
 		live:      make(map[string]*liveTask),
+		idNonce:   processNonce(),
 	}
 	for _, opt := range opts {
 		opt(e)
 	}
+	e.startHeartbeat()
 	return e
 }
 
-// newTaskID returns a monotonic id: t_ plus a UTC timestamp and sequence.
-// The caller must hold e.mu.
+// processNonce returns the random part of this process's task ids.
+func processNonce() string {
+	var b [4]byte
+	_, _ = rand.Read(b[:]) // Never fails: crypto/rand aborts instead.
+	return hex.EncodeToString(b[:])
+}
+
+// newTaskID returns t_ plus a UTC timestamp, a sequence and the process
+// nonce: sortable by time, unique across processes and safe as a directory
+// name. The caller must hold e.mu.
 func (e *Engine) newTaskID() string {
 	now := e.now().UTC()
 	stamp := now.Format("20060102150405")
@@ -89,7 +112,7 @@ func (e *Engine) newTaskID() string {
 		e.idSeq = 0
 	}
 	e.idSeq++
-	return fmt.Sprintf("t_%s%04d", stamp, e.idSeq)
+	return fmt.Sprintf("t_%s%04d_%s", stamp, e.idSeq, e.idNonce)
 }
 
 // Submit validates and accepts a task, returning its record immediately.

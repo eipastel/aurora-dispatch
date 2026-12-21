@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -26,11 +29,36 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v7
         with:
-          version: latest
+          version: v2.16.0
       - name: Unit tests with race detector
         run: go test -race ./...
       - name: Integration tests (fakes only, no credentials needed)
         run: go test -race -tags integration ./...
+
+  # The release ships these systems too. The race detector runs in `test`.
+  cross-platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Unit and integration tests (fakes only)
+        run: go test -tags integration ./...
+
+  # Fails when the code reaches a known vulnerability in Go or a dependency.
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   # Builds every release archive without publishing, so a broken release
   # configuration is caught in a pull request and not on release day.

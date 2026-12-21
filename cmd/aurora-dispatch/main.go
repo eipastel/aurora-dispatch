@@ -13,32 +13,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/eipastel/aurora-dispatch/internal/adapters/credentials"
-	"github.com/eipastel/aurora-dispatch/internal/adapters/history"
-	auroramcp "github.com/eipastel/aurora-dispatch/internal/adapters/mcp"
-	"github.com/eipastel/aurora-dispatch/internal/adapters/provider/static"
-	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/claudecode"
-	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/fake"
-	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/opencode"
-	"github.com/eipastel/aurora-dispatch/internal/adapters/scratch"
-	"github.com/eipastel/aurora-dispatch/internal/adapters/store/memory"
-	"github.com/eipastel/aurora-dispatch/internal/adapters/store/sqlite"
-	"github.com/eipastel/aurora-dispatch/internal/adapters/usagecap"
 	"github.com/eipastel/aurora-dispatch/internal/cli"
-	"github.com/eipastel/aurora-dispatch/internal/core"
-	"github.com/eipastel/aurora-dispatch/internal/core/routing"
-	"github.com/eipastel/aurora-dispatch/internal/core/task"
 	"github.com/eipastel/aurora-dispatch/internal/platform"
-	"github.com/eipastel/aurora-dispatch/internal/setup"
-	"github.com/eipastel/aurora-dispatch/internal/usageplan"
 )
 
 // version is the server version reported over MCP. Release builds set it
@@ -94,208 +76,81 @@ Usage:
 `)
 }
 
-// serve wires everything and blocks until the context ends.
+// serve wires everything and blocks until the client leaves or the process
+// is told to stop.
 func serve(args []string) error {
-	fs := flagSet()
-	configPath := fs.String("config", "", "path to the configuration file")
-	stateDir := fs.String("state-dir", "", "runtime state directory, default ~/.aurora-dispatch")
-	verbose := fs.Bool("v", false, "log debug output to stderr")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-
-	cfg, err := platform.Load(*configPath)
+	opts, err := parseServeFlags(args)
 	if err != nil {
 		return err
 	}
-	if *stateDir != "" {
-		cfg.StateDir = *stateDir
-	}
-	if cfg.StateDir == "" {
-		dir, err := platform.DefaultStateDir()
-		if err != nil {
-			return err
-		}
-		cfg.StateDir = dir
-	}
-	if err := cfg.Validate(); err != nil {
+	cfg, err := loadConfig(opts)
+	if err != nil {
 		return err
 	}
-
 	layout := platform.NewLayout(cfg.StateDir)
 	if err := layout.Prepare(); err != nil {
 		return err
 	}
-	logger, logClose, err := newLogger(cfg, layout, *verbose)
+	logger, logClose, err := newLogger(cfg, layout, opts.verbose)
 	if err != nil {
 		return err
 	}
 	defer logClose()
 	logger.Info("starting aurora-dispatch", "version", version, "state_dir", cfg.StateDir)
-	// Sweep run directories leaked by a previous process that exited
-	// without finishing its tasks (ADR-0014). At startup no task is active.
-	if removed, err := scratch.New(layout.RunsDir()).SweepStale(nil); err != nil {
-		logger.Error("run directory sweep failed", "error", err)
-	} else if removed > 0 {
-		logger.Info("swept stale run directories", "count", removed)
-	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	engine, service, plans := wire(cfg, *configPath, layout, logger)
-	server := auroramcp.New(engine, logger, auroramcp.WithConfigurator(service), auroramcp.WithUsageExplainer(plans), auroramcp.WithVersion(version))
-	err = server.Run(ctx, &mcp.StdioTransport{})
-	// Give running tasks a moment to finish their cleanup before exiting:
-	// a hard exit without it is what leaked run directories in the past.
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if shutErr := engine.Shutdown(shutdownCtx); shutErr != nil {
-		logger.Error("engine shutdown incomplete", "error", shutErr)
+	a, err := wire(cfg, opts.configPath, layout, logger)
+	if err != nil {
+		logger.Error("startup failed", "error", err)
+		return err
 	}
-	return err
+	return a.run(ctx, &mcp.StdioTransport{})
 }
 
-// wire builds the engine from the configuration and the setup service that
-// changes it while the server runs. It is the only place where adapters meet.
-func wire(cfg platform.File, configPath string, layout platform.Layout, logger *slog.Logger) (*core.Engine, *setup.Service, *usageplan.Service) {
-	coreCfg := core.Config{
-		Retention:              cfg.Retention(),
-		LimitCooldown:          cfg.LimitCooldown(),
-		AccountLimitCooldown:   cfg.AccountLimitCooldown(),
-		PollInterval:           250 * time.Millisecond,
-		ResumePollInterval:     30 * time.Second,
-		CheckpointPollInterval: 2 * time.Second,
+// serveOptions are the command line flags of the server.
+type serveOptions struct {
+	configPath, stateDir string
+	verbose              bool
+}
+
+// parseServeFlags reads the server flags.
+func parseServeFlags(args []string) (serveOptions, error) {
+	var opts serveOptions
+	fs := flagSet()
+	fs.StringVar(&opts.configPath, "config", "", "path to the configuration file")
+	fs.StringVar(&opts.stateDir, "state-dir", "", "runtime state directory, default ~/.aurora-dispatch")
+	fs.BoolVar(&opts.verbose, "v", false, "log debug output to stderr")
+	err := fs.Parse(args)
+	return opts, err
+}
+
+// loadConfig loads and validates the configuration, with the state directory
+// resolved.
+func loadConfig(opts serveOptions) (platform.File, error) {
+	cfg, err := platform.Load(opts.configPath)
+	if err != nil {
+		return platform.File{}, err
 	}
-	pool := credentials.New(cfg.LimitCooldown(), nil)
-	guard := usagecap.New(0, nil, logger)
-	plans := usageplan.New(nil, nil)
-	provider := static.NewWithRestriction(func(p string) routing.ModelStatus {
-		switch {
-		case !guard.Allowed(p), !plans.Allowed(p):
-			return routing.ModelCapped
-		case !pool.Available(p):
-			return routing.ModelLimited
-		}
-		return ""
-	})
-	var runner core.Runner
-	switch cfg.Runner {
-	case "fake":
-		runner = fakeFromConfig(cfg)
-	default:
-		runner = opencode.New(opencode.Config{
-			Binary:      cfg.OpenCode.Binary,
-			Agent:       cfg.OpenCode.Agent,
-			MaxSteps:    cfg.OpenCode.MaxSteps,
-			Timeout:     time.Duration(cfg.OpenCode.TaskTimeoutSeconds) * time.Second,
-			Credentials: poolCredentials{pool: pool},
-		}, logger)
+	if opts.stateDir != "" {
+		cfg.StateDir = opts.stateDir
 	}
-	claude := claudecode.New(claudecode.Config{Observer: guardObserver{guard: guard}}, logger)
-	runner = routingRunner{claude: claude, general: runner}
-	var store core.Store
-	switch cfg.Store {
-	case "memory":
-		store = memory.New()
-	default:
-		sqliteStore, err := sqlite.Open(layout.DatabaseFile())
+	if cfg.StateDir == "" {
+		dir, err := platform.DefaultStateDir()
 		if err != nil {
-			logger.Error("opening sqlite store failed; falling back to memory", "error", err)
-			store = memory.New()
-		} else {
-			store = sqliteStore
+			return platform.File{}, err
 		}
+		cfg.StateDir = dir
 	}
-	runs := scratch.New(layout.RunsDir())
-	engine := core.NewEngine(coreCfg, store, runs, runner, []core.Provider{provider}, logger,
-		core.WithHistory(historyRecorder(layout)))
-	plans.Bind(engine, func(provider string) (float64, float64, bool) {
-		reading, known, _ := guard.State(provider)
-		return reading.SessionPercent, reading.WeeklyPercent, known
-	})
-	service := setup.New(setup.Deps{
-		Plans:      plans,
-		ConfigPath: configPath,
-		Engine:     engine,
-		Provider:   provider,
-		Pool:       pool,
-		Guard:      guard,
-		Claude:     claude,
-		Harness:    func(ctx context.Context) ([]string, error) { return opencode.AvailableModels(ctx, cfg.OpenCode.Binary) },
-		Logger:     logger,
-	})
-	service.Apply(cfg)
-	return engine, service, plans
-}
-
-// historyRecorder builds the task history writer.
-func historyRecorder(layout platform.Layout) core.HistoryRecorder {
-	return history.New(layout.HistoryDir())
-}
-
-// fakeFromConfig builds the fake runner, scripted when the config asks for
-// it and defaulting to the well-behaved deliverable writer.
-func fakeFromConfig(cfg platform.File) core.Runner {
-	if cfg.Fake == nil {
-		return fake.New()
+	if err := cfg.Validate(); err != nil {
+		return platform.File{}, err
 	}
-	steps := make([]fake.ScriptStep, 0, len(cfg.Fake.Steps))
-	for _, s := range cfg.Fake.Steps {
-		step := fake.ScriptStep{
-			Model:   s.Model,
-			Status:  s.Status,
-			Summary: s.Summary,
-			Detail:  s.Detail,
-			Write:   s.Write,
-			Delay:   time.Duration(s.DelayMS) * time.Millisecond,
-		}
-		if s.Checkpoint != nil {
-			step.Checkpoint = &task.Checkpoint{
-				Plan:         s.Checkpoint.Plan,
-				Done:         s.Checkpoint.Done,
-				FilesTouched: s.Checkpoint.FilesTouched,
-				Remaining:    s.Checkpoint.Remaining,
-				Note:         s.Checkpoint.Note,
-				UpdatedAt:    time.Now(),
-			}
-		}
-		steps = append(steps, step)
-	}
-	return fake.NewScripted(steps)
+	return cfg, nil
 }
 
 // flagSet returns the shared serve flags.
 func flagSet() *flag.FlagSet {
 	fs := flag.NewFlagSet("aurora-dispatch", flag.ContinueOnError)
 	return fs
-}
-
-// newLogger builds the slog logger: JSON into the rotating log file, with an
-// optional stderr echo in verbose mode.
-func newLogger(cfg platform.File, layout platform.Layout, verbose bool) (*slog.Logger, func(), error) {
-	writer, err := platform.NewRotatingWriter(layout.LogFile(), cfg.LogMaxSize(), cfg.LogBackups())
-	if err != nil {
-		return nil, nil, err
-	}
-	var lvl slog.Level
-	switch cfg.LogLevel {
-	case "debug":
-		lvl = slog.LevelDebug
-	case "warn":
-		lvl = slog.LevelWarn
-	case "error":
-		lvl = slog.LevelError
-	default:
-		lvl = slog.LevelInfo
-	}
-	if verbose {
-		lvl = slog.LevelDebug
-	}
-	var sink io.Writer = writer
-	if verbose {
-		sink = io.MultiWriter(writer, os.Stderr)
-	}
-	logger := slog.New(slog.NewJSONHandler(sink, &slog.HandlerOptions{Level: lvl}))
-	return logger, func() { _ = writer.Close() }, nil
 }

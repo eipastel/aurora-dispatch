@@ -12,6 +12,12 @@ permissions:
 
 jobs:
   disclosure:
+    # Dependabot writes its own description and uses no AI. A skipped job
+    # satisfies the required check; anyone else pushing to or editing its pull
+    # request is the actor of that run, so the check applies again.
+    if: >-
+      github.event.pull_request.user.login != 'dependabot[bot]' ||
+      github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

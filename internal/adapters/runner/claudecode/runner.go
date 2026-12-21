@@ -143,7 +143,12 @@ func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, s *stream) (
 		_, _ = io.WriteString(stdin, spec.Prompt)
 		_ = stdin.Close()
 	}()
-	_ = s.pump(stdout)
+	s.skipped = func(size int) {
+		r.logger.Warn("claude event line too long; skipped", "task", spec.TaskID, "bytes", size)
+	}
+	if err := s.pump(stdout); err != nil {
+		r.logger.Warn("claude output read failed", "task", spec.TaskID, "error", err)
+	}
 	waitErr := cmd.Wait()
 	return errBuf.String(), waitErr
 }

@@ -1,12 +1,16 @@
 package opencode
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
+	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/configbackup"
 	"github.com/eipastel/aurora-dispatch/internal/core"
 )
 
@@ -21,11 +25,18 @@ import (
 //
 // Tasks may run in parallel in the same workspace, so the installation is
 // shared and reference counted: the first task installs it and remembers the
-// original files, the last task to finish puts everything back.
+// original files, the last task to finish puts everything back. With a state
+// directory the originals are kept on disk and the count spans processes.
 type harness struct {
 	installs  *workspaceInstalls
 	workspace string
+	// hold is set instead of installs when the backup is durable.
+	hold   *configbackup.Hold
+	logger *slog.Logger
 }
+
+// backupWait bounds the wait for another process using the backups.
+const backupWait = 30 * time.Second
 
 // workspaceInstalls tracks the shared installation per workspace.
 type workspaceInstalls struct {
@@ -51,6 +62,9 @@ type install struct {
 // newHarness takes a hold on the workspace configuration, installing it when
 // no other task already did.
 func newHarness(r *Runner, spec core.RunnerSpec) (*harness, error) {
+	if r.backups != nil {
+		return newDurableHarness(r, spec)
+	}
 	key := filepath.Clean(spec.Workspace)
 	w := r.installs
 	w.mu.Lock()
@@ -70,6 +84,25 @@ func newHarness(r *Runner, spec core.RunnerSpec) (*harness, error) {
 	in.refs = 1
 	w.by[key] = in
 	return &harness{installs: w, workspace: key}, nil
+}
+
+// newDurableHarness installs the configuration through the on-disk backup.
+func newDurableHarness(r *Runner, spec core.RunnerSpec) (*harness, error) {
+	content, err := r.configJSON()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), backupWait)
+	defer cancel()
+	hold, err := r.backups.Acquire(ctx, spec.Workspace, spec.RunDir, []configbackup.File{
+		{Path: "opencode.json", Content: content},
+		// A .opencode config would override ours.
+		{Path: ".opencode/opencode.json"},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("opencode: install config: %w", err)
+	}
+	return &harness{hold: hold, logger: r.logger}, nil
 }
 
 // setupInstall writes the configuration into the workspace, keeping the originals in
@@ -114,6 +147,15 @@ func (in *install) undo() {
 // restore releases the hold; the last release removes the configuration and
 // puts every original file back.
 func (h *harness) restore() {
+	if h.hold != nil {
+		// The task may be cancelled already; the files still go back.
+		ctx, cancel := context.WithTimeout(context.Background(), backupWait)
+		defer cancel()
+		if err := h.hold.Release(ctx); err != nil {
+			h.logger.Error("restore workspace config; backup kept", "error", err)
+		}
+		return
+	}
 	w := h.installs
 	w.mu.Lock()
 	defer w.mu.Unlock()

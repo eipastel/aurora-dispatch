@@ -15,18 +15,24 @@ An MCP server that lets an AI agent delegate tasks to workers. It estimates how 
 
 ## How it works
 
-aurora-dispatch is a ports-and-adapters Go binary. The core (`internal/core`) holds the task lifecycle, routing, guard and handoff logic. Adapters connect it to the world:
+aurora-dispatch is a ports-and-adapters Go binary. The core (`internal/core`) holds the task lifecycle, routing and handoff logic. Adapters connect it to the world:
 
 | Adapter | Role |
 |---|---|
-| `adapters/mcp` | The MCP server: `submit_task`, `get_task`, `list_tasks`, `wait_tasks`, `get_result`, `cancel_task`, `resume_task`, `list_models`. |
+| `adapters/mcp` | The MCP server: `submit_task`, `get_task`, `list_tasks`, `wait_tasks`, `get_result`, `cancel_task`, `resume_task`, `list_models`, `get_usage`, and the setup tools (`setup_status`, `discover_models`, `add_model`, `remove_model`, `set_credentials`, `remove_credentials`, `set_account_cap`, `remove_account_cap`, `set_plan`, `remove_plan`). |
 | `adapters/runner/opencode` | Runs each task in an [opencode](https://opencode.ai) harness with aurora-dispatch's own instructions. |
+| `adapters/runner/claudecode` | Runs tasks of Claude subscription accounts with the Claude Code CLI. |
 | `adapters/runner/fake` | A scripted fake worker for tests and demos without a model. |
 | `adapters/provider/static` | Reports the configured models (for endpoints without quota APIs). |
 | `adapters/provider/fake` | Scriptable model statuses for tests. |
 | `adapters/store/sqlite` | Persistent task state (default, pure Go, no CGO). |
 | `adapters/store/memory` | In-memory state for tests. |
 | `adapters/scratch` | Run directories under `~/.aurora-dispatch/runs`, removed when tasks end. |
+| `adapters/history` | The task history files. |
+| `adapters/credentials` | Rotates the API keys of a provider across runs. |
+| `adapters/usagecap` | Reads subscription usage and enforces hard caps. |
+
+Outside the adapters, `internal/setup` applies configuration changes to the running server and `internal/usageplan` reports usage in each provider's billing terms.
 
 See [docs/architecture.md](docs/architecture.md) for the design and [docs/mcp-tools.md](docs/mcp-tools.md) for the tool contract.
 
@@ -102,7 +108,7 @@ aurora-dispatch models test openrouter/z-ai/glm-5.3-flash   # a trivial real pro
 aurora-dispatch models remove openrouter/z-ai/glm-5.3-flash
 ```
 
-`add` validates the id against the harness listing and persists it to `~/.aurora-dispatch/config.json` (atomic write; `-config` overrides the default path). Credentials stay inside the opencode CLI's own store; aurora-dispatch never reads them.
+`add` validates the id against the harness listing and persists it to `~/.aurora-dispatch/config.json` (atomic write; `-config` overrides the default path). Logins stay inside the opencode CLI's own store, which aurora-dispatch never reads.
 
 ### Inspecting usage and history
 
@@ -129,10 +135,10 @@ aurora-dispatch history --last 20                      # the finished tasks
 }
 ```
 
-- `models` is the router's catalog in preference order: the first model whose difficulty range covers the estimate wins. `max_concurrent` optionally bounds a provider's queue (0 = unlimited).
+- `models` is the router's catalog in preference order: the first model whose difficulty range covers the estimate wins. `max_concurrent` optionally bounds how many tasks run at once on that model (0 = unlimited); the bound is per model, not shared by the provider's other models.
 - `runner: "fake"` replaces the harness with a scripted fake; `fake.steps` scripts it (see [examples/](examples/README.md)).
 - `opencode.max_steps` (default 150) and `opencode.task_timeout_seconds` (default 3600) cap one worker run so a runaway task cannot burn quota. Worker tool output is also truncated (400 lines or 20 KB) and the worker is told to read narrowly, because every token in the context is paid again on each step.
-- Model credentials are never read or stored by aurora-dispatch: the opencode CLI uses its own credential store (`opencode auth login`).
+- Logins (`opencode auth login`, Claude Code, Codex) stay in each CLI's own store, which aurora-dispatch never opens. API keys you list under `credentials` are read into memory and passed to the worker through its environment; they are never written to the configuration or the logs.
 - **Several keys per provider.** `credentials` lists where the keys come from (never the keys themselves); each worker run gets the least recently used key and a rate-limited key rests before it returns:
 
   ```json
@@ -161,6 +167,7 @@ aurora-dispatch history --last 20                      # the finished tasks
   logs/         rotating structured log (task lifecycle at info level)
   history/      index.jsonl + YYYY/MM/<task-id>.md task summaries
   runs/         ephemeral run directories, removed when tasks end
+  harness/      your opencode.json while a run replaces it
 ```
 
 The old flat layout (a database directly under `~/.aurora-dispatch`) is migrated into `state/` automatically on the next server start. See [ADR-0010](docs/adr/0010-storage-layout.md).

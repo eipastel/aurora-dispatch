@@ -11,10 +11,12 @@ queued -> running -> completed
                  \-> failed
                  \-> cancelled
 running -> paused_by_limit -> running
+queued, paused_by_limit -> failed, cancelled
 ```
 
-- `paused_by_limit`: the current model hit its limit. If the model was not forced, or `allow_model_switch` is true, the router picks another model and the task goes back to `running` through a handoff. Otherwise it waits here until the quota resets or the supervisor calls `resume_task`.
+- `paused_by_limit`: the current model hit its limit. If the model was not forced, or `allow_model_switch` is true, the router picks another model and the task goes back to `running` through a handoff. Otherwise it waits here until the quota resets or the supervisor calls `resume_task`. A model that hit its limit is tried again by the same task when its cooldown ends (5 minutes when none is configured) or when its provider reports quota again.
 - `completed`, `failed` and `cancelled` are final.
+- A task whose server process stopped is marked `failed` by another server ([ADR-0020](adr/0020-shared-state-between-server-processes.md)).
 
 ## Tools
 
@@ -73,11 +75,11 @@ Result bundles are kept in the store (never in the workspace) for a retention pe
 
 ### `cancel_task`
 
-Input: `task_id`. Stops the worker and removes the run directory. The workspace is left as the worker left it: aurora-dispatch never reverts workspace changes, because other sessions may legitimately be changing the same workspace in parallel (see [ADR-0011](adr/0011-remove-guard-revert.md)). Returns the final state.
+Input: `task_id`. Only the server connection that runs the task can cancel it; for another server's task it fails with `invalid_state`. Stops the worker and removes the run directory. The workspace is left as the worker left it: aurora-dispatch never reverts workspace changes, because other sessions may legitimately be changing the same workspace in parallel (see [ADR-0011](adr/0011-remove-guard-revert.md)). Returns the final state.
 
 ### `resume_task`
 
-Input: `task_id`, optional `model`, optional `allow_model_switch`. Valid only in `paused_by_limit`. Continues the task, on the given model if provided, otherwise on the router's choice.
+Input: `task_id`, optional `model`, optional `allow_model_switch`. Valid only in `paused_by_limit`. Continues the task, on the given model if provided, otherwise on the router's choice. When no other model can take the task, the limits it is waiting for are ignored and the preferred model is tried again.
 
 ### `list_models`
 

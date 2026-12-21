@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"time"
 
+	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/configbackup"
 	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/proc"
 	"github.com/eipastel/aurora-dispatch/internal/core"
 )
@@ -26,6 +27,8 @@ type Runner struct {
 	maxSteps int
 	timeout  time.Duration
 	creds    Credentials
+	// backups is nil when no state directory was configured.
+	backups *configbackup.Store
 }
 
 // Config configures the runner.
@@ -42,6 +45,10 @@ type Config struct {
 	// Credentials rotates provider keys across runs; nil means every run
 	// uses the harness's own stored logins.
 	Credentials Credentials
+	// StateDir, outside any workspace, keeps the user's harness config on
+	// disk while it is replaced, so a killed process cannot lose it. Empty
+	// keeps it in memory only.
+	StateDir string
 }
 
 // Defaults that keep a runaway task from burning quota for hours.
@@ -69,7 +76,20 @@ func New(cfg Config, logger *slog.Logger) *Runner {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = DefaultTimeout
 	}
-	return &Runner{bin: cfg.Binary, agent: cfg.Agent, logger: logger, installs: newWorkspaceInstalls(), maxSteps: cfg.MaxSteps, timeout: cfg.Timeout, creds: cfg.Credentials}
+	r := &Runner{bin: cfg.Binary, agent: cfg.Agent, logger: logger, installs: newWorkspaceInstalls(), maxSteps: cfg.MaxSteps, timeout: cfg.Timeout, creds: cfg.Credentials}
+	if cfg.StateDir != "" {
+		r.backups = configbackup.New(cfg.StateDir, logger)
+	}
+	return r
+}
+
+// RestoreAbandoned puts back the config of every workspace whose tasks all
+// ended without restoring it.
+func (r *Runner) RestoreAbandoned(ctx context.Context) error {
+	if r.backups == nil {
+		return nil
+	}
+	return r.backups.RestoreAbandoned(ctx)
 }
 
 // runResult carries what one execution produced.
@@ -136,7 +156,12 @@ func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, lease Lease)
 		_ = stdin.Close()
 	}()
 	s := newStream(stdout, spec.Model, spec.Workspace)
-	_ = s.pump() // Reads until EOF; never blocks the wait.
+	s.skipped = func(size int) {
+		r.logger.Warn("opencode event line too long; skipped", "task", spec.TaskID, "bytes", size)
+	}
+	if err := s.pump(); err != nil {
+		r.logger.Warn("opencode output read failed", "task", spec.TaskID, "error", err)
+	}
 	waitErr := cmd.Wait()
 	<-promptDone
 	return runResult{stream: s, stderrTail: stderr.String(), waitErr: waitErr}
@@ -209,12 +234,4 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
-}
-
-// truncate shortens s for logs and error details.
-func truncate(s string, max int) string {
-	if len(s) <= max {
-		return s
-	}
-	return s[:max] + "..."
 }

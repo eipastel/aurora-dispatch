@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Checkpoint is a saved snapshot of task progress written by the worker while
@@ -100,7 +101,11 @@ func (c Checkpoint) ProgressLine() string {
 	}
 	line := b.String()
 	if len(line) > 300 {
-		line = line[:297] + "..."
+		cut := 297
+		for !utf8.RuneStart(line[cut]) {
+			cut--
+		}
+		line = line[:cut] + "..."
 	}
 	return line
 }

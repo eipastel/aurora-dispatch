@@ -65,8 +65,11 @@ func (s *Store) Result(ctx context.Context, taskID string) (task.ResultBundle, b
 	var data, retain string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT data, retain_until FROM results WHERE task_id = ?`, taskID).Scan(&data, &retain)
+	if errors.Is(err, sql.ErrNoRows) {
+		return task.ResultBundle{}, false, nil
+	}
 	if err != nil {
-		return task.ResultBundle{}, false, nil // Absent means not found, not an error.
+		return task.ResultBundle{}, false, fmt.Errorf("sqlite: get result: %w", err)
 	}
 	deadline, err := time.Parse(time.RFC3339Nano, retain)
 	if err != nil {

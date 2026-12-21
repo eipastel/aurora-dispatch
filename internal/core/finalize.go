@@ -5,9 +5,20 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/eipastel/aurora-dispatch/internal/core/task"
 )
+
+// finalWriteTimeout bounds the writes that record how a task ended.
+const finalWriteTimeout = 10 * time.Second
+
+// finalContext detaches the last writes of a task from its own context,
+// which is already cancelled on cancel and shutdown.
+func finalContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), finalWriteTimeout)
+}
 
 // finalizeFailed stores the failed state. The worker's partial changes stay
 // in the workspace: other sessions may legitimately be working in it
@@ -37,6 +48,8 @@ func (e *Engine) finalizeCancelled(ctx context.Context, t task.Task, st *attempt
 // The workspace is never touched: other sessions may legitimately be working
 // in it (ADR-0011).
 func (e *Engine) finalize(ctx context.Context, t task.Task, final task.State, st *attemptState, outcome Outcome) {
+	ctx, cancel := finalContext(ctx)
+	defer cancel()
 	stored, err := e.store.Task(ctx, t.ID)
 	if err != nil {
 		e.logger.Error("load task for finalize", "task", t.ID, "error", err)
@@ -47,17 +60,23 @@ func (e *Engine) finalize(ctx context.Context, t task.Task, final task.State, st
 		return
 	}
 	bundle := e.bundle(stored, final, st, outcome)
+	// Keep the last progress line on the record: the checkpoints are purged.
+	stored = e.withProgress(ctx, stored)
 	stored.State = final
 	if final == task.StateFailed {
 		stored.Error = outcome.Detail
 	}
 	stored.UpdatedAt = e.now()
+	// Removed before the state is published: whoever sees the task finished
+	// finds no run directory left.
+	e.removeRun(t.ID)
+	// Stored before the state too, so a finished task always has its result.
+	if err := e.store.PutResult(ctx, t.ID, bundle, e.now().Add(e.cfg.Retention)); err != nil {
+		e.logger.Error("store result bundle", "task", t.ID, "error", err)
+	}
 	if err := e.store.PutTask(ctx, stored); err != nil {
 		e.logger.Error("store final transition", "task", t.ID, "error", err)
 		return
-	}
-	if err := e.store.PutResult(ctx, t.ID, bundle, e.now().Add(e.cfg.Retention)); err != nil {
-		e.logger.Error("store result bundle", "task", t.ID, "error", err)
 	}
 	e.writeHistory(ctx, stored, bundle)
 	e.logger.Info("task finished", "task", t.ID, "state", string(final),
@@ -119,7 +138,11 @@ func truncateSummary(summary string) string {
 		summary = summary[:i+1]
 	}
 	if len(summary) > 200 {
-		summary = summary[:197] + "..."
+		cut := 197
+		for !utf8.RuneStart(summary[cut]) {
+			cut--
+		}
+		summary = summary[:cut] + "..."
 	}
 	return summary
 }

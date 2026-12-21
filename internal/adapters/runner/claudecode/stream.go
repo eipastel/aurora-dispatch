@@ -1,7 +1,6 @@
 package claudecode
 
 import (
-	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/lines"
 	"github.com/eipastel/aurora-dispatch/internal/core"
 	"github.com/eipastel/aurora-dispatch/internal/core/task"
 )
@@ -71,25 +71,26 @@ type stream struct {
 	capReason string
 	changes   []task.FileChange
 	contents  map[string]string
+	// skipped is told the size of each event line too long to read.
+	skipped func(size int)
 }
 
 // newStream returns a stream for the given workspace root.
 func newStream(provider, root string, observer UsageObserver, cancel func()) *stream {
-	return &stream{provider: provider, root: root, observer: observer, cancel: cancel, contents: map[string]string{}}
+	return &stream{provider: provider, root: root, observer: observer, cancel: cancel, contents: map[string]string{}, skipped: func(int) {}}
 }
+
+// maxLineBytes bounds one event line kept in memory.
+const maxLineBytes = 16 * 1024 * 1024
 
 // pump reads events until the stream ends.
 func (s *stream) pump(r io.Reader) error {
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
-	for scanner.Scan() {
+	return lines.Each(r, maxLineBytes, func(line []byte) {
 		var ev event
-		if json.Unmarshal(scanner.Bytes(), &ev) != nil {
-			continue
+		if json.Unmarshal(line, &ev) == nil {
+			s.handle(ev)
 		}
-		s.handle(ev)
-	}
-	return scanner.Err()
+	}, s.skipped)
 }
 
 // handle folds one event into the stream state.

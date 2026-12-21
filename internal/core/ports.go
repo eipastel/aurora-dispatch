@@ -116,6 +116,9 @@ type Store interface {
 	// UsageTotals aggregates the ledger, filtered and grouped. Nil bounds
 	// mean unbounded.
 	UsageTotals(ctx context.Context, from, to *time.Time, model string) (UsageTotals, error)
+	// PurgeExpired deletes the result bundles whose retention ended before
+	// now and the checkpoints of finished tasks.
+	PurgeExpired(ctx context.Context, now time.Time) error
 	// Close releases the store resources.
 	Close() error
 }
@@ -182,6 +185,21 @@ type Scratch interface {
 	// ReadCheckpoint returns the newest checkpoint the worker wrote in the
 	// task's run directory, if any.
 	ReadCheckpoint(taskID string) (task.Checkpoint, bool, error)
+	// Beat changes the heartbeat of an existing run directory. It never
+	// creates the directory.
+	Beat(taskID string) error
+	// Runs lists every run directory, of every server process.
+	Runs() ([]RunInfo, error)
+}
+
+// RunInfo describes one run directory.
+type RunInfo struct {
+	// TaskID is the task that owns the directory.
+	TaskID string
+	// Heartbeat is the last value the owner wrote, empty when none.
+	Heartbeat string
+	// ModTime is when the directory or a file in it last changed.
+	ModTime time.Time
 }
 
 // Installer is the port for future agent-integration adapters. It is part

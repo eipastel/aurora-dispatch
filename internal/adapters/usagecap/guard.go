@@ -75,6 +75,8 @@ type entry struct {
 	at      time.Time
 	failed  bool
 	reason  string
+	// turn holds one token: only its owner may read the source.
+	turn chan struct{}
 }
 
 // New returns a guard. A non-positive ttl means DefaultTTL; nil clock and
@@ -96,7 +98,7 @@ func New(ttl time.Duration, now func() time.Time, logger *slog.Logger) *Guard {
 func (g *Guard) Add(provider string, caps Caps, source Source) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.entries[provider] = &entry{caps: caps, source: source}
+	g.entries[provider] = &entry{caps: caps, source: source, turn: make(chan struct{}, 1)}
 }
 
 // Remove stops guarding a provider.
@@ -129,7 +131,12 @@ func (g *Guard) Allowed(provider string) bool {
 	if !ok {
 		return true
 	}
-	g.refresh(provider, e)
+	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
+	defer cancel()
+	if err := g.refresh(ctx, provider, e); err != nil {
+		g.logger.Warn("usage read still running; provider not used", "provider", provider, "error", err)
+		return false
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return e.reason == ""
@@ -161,20 +168,38 @@ func (g *Guard) Reason(provider string) string {
 }
 
 // refresh reads the source when the cached reading is stale. Reads of one
-// provider are serialized so concurrent callers share one probe.
-func (g *Guard) refresh(provider string, e *entry) {
+// provider are serialized so concurrent callers share one probe; it returns
+// the context error when ctx ends while waiting for another caller's read.
+func (g *Guard) refresh(ctx context.Context, provider string, e *entry) error {
+	if g.fresh(e) {
+		return nil
+	}
+	select {
+	case e.turn <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-e.turn }()
+	// The previous owner of the turn may have just read.
+	if !g.fresh(e) {
+		g.read(ctx, provider, e)
+	}
+	return nil
+}
+
+// fresh reports whether the cached reading can still be trusted.
+func (g *Guard) fresh(e *entry) bool {
 	g.mu.Lock()
+	defer g.mu.Unlock()
 	wait := g.ttl
 	if e.failed {
 		wait = failureBackoff
 	}
-	fresh := (e.known || e.failed) && g.now().Sub(e.at) < wait
-	g.mu.Unlock()
-	if fresh {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
-	defer cancel()
+	return (e.known || e.failed) && g.now().Sub(e.at) < wait
+}
+
+// read reads the source once and records the result.
+func (g *Guard) read(ctx context.Context, provider string, e *entry) {
 	reading, err := e.source.Read(ctx)
 	g.mu.Lock()
 	defer g.mu.Unlock()

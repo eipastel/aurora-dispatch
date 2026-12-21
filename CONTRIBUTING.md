@@ -54,7 +54,7 @@ Keep each pull request to one problem and include every part needed to fix it. S
 
 Work from any model is welcome and you own the result. AI agents start from `AGENTS.md`, and the `file-pr` skill in `.agents/skills/` describes how to open a pull request.
 
-- Open the pull request with yourself as the assignee: `gh pr create --assignee @me`. The `PR assignee` workflow assigns the author if it was left out.
+- Open the pull request with yourself as the assignee: `gh pr create --assignee @me`. The `PR assignee` workflow assigns the author if it was left out, except on pull requests from forks.
 - End every pull request with an `## AI Disclosure` section, drafts included. Name each model and harness that implemented the change, one per line, including code-writing subagents. Review assistance goes on its own line. Use `Unknown model via <harness>` if the harness hides the model, never a guess. For work with no AI assistance write `No AI assistance used.`
 - The `PR checks` workflow fails a pull request that has no disclosure. Disclosure is self-reported; maintainers review scope and evidence on their own.
 - Never merge your own pull request. The default is a human merge.
