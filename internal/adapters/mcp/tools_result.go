@@ -3,7 +3,10 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -12,18 +15,32 @@ import (
 
 // getResultIn is the get_result input.
 type getResultIn struct {
-	TaskID string `json:"task_id" jsonschema:"The task id."`
+	TaskID  string   `json:"task_id" jsonschema:"The task id."`
+	Include []string `json:"include,omitempty" jsonschema:"Optional content to return too: diff, documents or both. Without it only their sizes are returned. The files are in the workspace, so ask only for what you will read here."`
 }
+
+// The contents get_result returns only on request.
+const (
+	includeDiff      = "diff"
+	includeDocuments = "documents"
+)
+
+// maxContentBytes bounds the diff, and the documents together, in one
+// result: everything returned costs the calling agent context.
+const maxContentBytes = 50_000
 
 // resultOut mirrors the result bundle of the contract. files_changed and
 // diff are best effort: they are derived from the harness tool events.
 type resultOut struct {
 	Summary      string          `json:"summary"`
 	FilesChanged []fileChangeOut `json:"files_changed"`
-	Diff         string          `json:"diff"`
+	Diff         string          `json:"diff,omitempty"`
+	DiffBytes    int             `json:"diff_bytes"`
 	Documents    []documentOut   `json:"documents"`
-	Usage        []usageOut      `json:"usage"`
-	Handoffs     []handoffOut    `json:"handoffs"`
+	// Truncated says that a requested content was cut at maxContentBytes.
+	Truncated bool         `json:"truncated,omitempty"`
+	Usage     []usageOut   `json:"usage"`
+	Handoffs  []handoffOut `json:"handoffs"`
 }
 
 // fileChangeOut is one changed file entry.
@@ -35,7 +52,8 @@ type fileChangeOut struct {
 // documentOut is one generated document.
 type documentOut struct {
 	Path    string `json:"path"`
-	Content string `json:"content"`
+	Bytes   int    `json:"bytes"`
+	Content string `json:"content,omitempty"`
 }
 
 // handoffOut is one model change record.
@@ -48,13 +66,23 @@ type handoffOut struct {
 
 // getResult returns the result bundle of a finished task.
 func (s *Server) getResult(ctx context.Context, _ *mcp.CallToolRequest, in getResultIn) (*mcp.CallToolResult, resultOut, error) {
+	for _, content := range in.Include {
+		if content != includeDiff && content != includeDocuments {
+			return failErr[resultOut](fmt.Errorf("%w: include accepts diff and documents, not %q", task.ErrInvalidArgument, content))
+		}
+	}
 	bundle, err := s.engine.Result(ctx, in.TaskID)
 	if err != nil {
 		return failErr[resultOut](err)
 	}
+	return nil, newResultOut(bundle, in.Include), nil
+}
+
+// newResultOut renders a bundle with the requested contents.
+func newResultOut(bundle task.ResultBundle, include []string) resultOut {
 	out := resultOut{
 		Summary:      bundle.Summary,
-		Diff:         bundle.Diff,
+		DiffBytes:    len(bundle.Diff),
 		FilesChanged: make([]fileChangeOut, 0, len(bundle.FilesChanged)),
 		Documents:    make([]documentOut, 0, len(bundle.Documents)),
 		Usage:        make([]usageOut, 0, len(bundle.Usage)),
@@ -63,8 +91,19 @@ func (s *Server) getResult(ctx context.Context, _ *mcp.CallToolRequest, in getRe
 	for _, f := range bundle.FilesChanged {
 		out.FilesChanged = append(out.FilesChanged, fileChangeOut{Path: f.Path, Change: f.Change})
 	}
+	if slices.Contains(include, includeDiff) {
+		out.Diff = cut(bundle.Diff, maxContentBytes)
+		out.Truncated = len(out.Diff) < len(bundle.Diff)
+	}
+	withDocuments, room := slices.Contains(include, includeDocuments), maxContentBytes
 	for _, d := range bundle.Documents {
-		out.Documents = append(out.Documents, documentOut{Path: d.Path, Content: d.Content})
+		doc := documentOut{Path: d.Path, Bytes: len(d.Content)}
+		if withDocuments {
+			doc.Content = cut(d.Content, room)
+			room -= len(doc.Content)
+			out.Truncated = out.Truncated || len(doc.Content) < len(d.Content)
+		}
+		out.Documents = append(out.Documents, doc)
 	}
 	out.Usage = appendUsageOuts(out.Usage, bundle.Usage)
 	for _, h := range bundle.Handoffs {
@@ -72,7 +111,22 @@ func (s *Server) getResult(ctx context.Context, _ *mcp.CallToolRequest, in getRe
 			FromModel: h.FromModel, ToModel: h.ToModel, Reason: h.Reason, At: h.At.UTC().Format(rfc3339),
 		})
 	}
-	return nil, out, nil
+	return out
+}
+
+// cut shortens text to at most limit bytes, at the end of a line when there
+// is one and never inside a character.
+func cut(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	if end := strings.LastIndexByte(text[:limit], '\n'); end >= 0 {
+		return text[:end+1]
+	}
+	for limit > 0 && !utf8.RuneStart(text[limit]) {
+		limit--
+	}
+	return text[:limit]
 }
 
 // cancelTaskIn is the cancel_task input.

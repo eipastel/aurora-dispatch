@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Changed
+
+- `get_result` returns the diff and the document contents only when asked with `include`, cut at 50,000 bytes each. Without it, it returns their sizes. Before, the content of every new file came twice, without a limit, and could fill the calling agent's context.
+
 ## [0.1.3] - 2026-12-21
 
 After updating, open new agent sessions: a session that still runs an older server does not share its limits or obey cancel requests. `list_tasks` now returns only the newest 20 tasks unless `limit` is given.

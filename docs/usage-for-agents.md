@@ -25,7 +25,7 @@ How to word the instructions:
 - List `deliverables` — the files that are the real product of the task.
   Deliverables are never a report of what was done: never ask for a summary,
   report, log or notes file. `get_result` already returns the summary, the
-  changed files and a diff.
+  changed files and, on request, a diff.
 - If another session is working in the same workspace, list its files under
   `protected_paths` so the worker leaves them alone. Several tasks may work
   in the same workspace at the same time; give each task its own instructions
@@ -44,9 +44,10 @@ How to run it:
    this rule to every agent on connection.
 3. `get_task` shows progress (from the worker's checkpoint) while running.
 4. `get_result` on a finished task returns the result bundle: summary,
-   `files_changed` (best effort, from the worker's tool events), a
-   best-effort diff, the deliverable documents, usage (tokens, steps, cost)
-   and the handoff history.
+   `files_changed` (best effort, from the worker's tool events), usage
+   (tokens, steps, cost) and the handoff history. Read the files you need in
+   the workspace; `include: ["diff"]` or `["documents"]` returns their
+   contents too, at the cost of your context.
 5. `cancel_task` stops a task you no longer want. A paused task
    (`paused_by_limit`) resumes automatically when quota returns, or with
    `resume_task` on the model of your choice.
