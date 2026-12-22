@@ -34,7 +34,10 @@ func main() {
 		fmt.Println(`{"type":"result","subtype":"success","is_error":true,"result":"You've hit your usage limit for this window","num_turns":1,"usage":{"input_tokens":3,"output_tokens":1}}`)
 		os.Exit(1)
 	default:
-		fmt.Printf(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Write","input":{"file_path":%q,"content":"hello"}}]}}`+"\n", filepath.ToSlash(file))
+		fmt.Printf(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Write","id":"t1","input":{"file_path":%q,"content":"hello"}}]}}`+"\n", filepath.ToSlash(file))
+		fmt.Println(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}`)
+		fmt.Printf(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","id":"t2","input":{"file_path":%q}}]}}`+"\n", filepath.ToSlash(filepath.Join(ws, "never.txt")))
+		fmt.Println(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t2","is_error":true,"content":"no such file"}]}}`)
 		rate(0.10)
 		fmt.Println(`{"type":"result","subtype":"success","is_error":false,"result":"wrote the file","num_turns":2,"usage":{"input_tokens":10,"output_tokens":4,"cache_read_input_tokens":7,"cache_creation_input_tokens":5}}`)
 	}

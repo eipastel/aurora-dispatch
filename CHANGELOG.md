@@ -10,6 +10,7 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 ### Changed
 
 - `-state-dir` without `-config` uses the `config.json` of that directory, in the server and in every subcommand. Before, the server read and changed the main configuration, and `models` read one file and wrote another.
+- A worker that ends without any final message fails its task. Before, it counted as completed.
 
 ### Fixed
 
@@ -18,6 +19,9 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 - A task below every model's difficulty range goes to the nearest model, not to the strongest one.
 - An `opencode.json` edited while a task runs in its workspace is saved, and the task's summary says where.
 - Workers on a Claude Code installed with npm on Windows get all their instructions and flags.
+- The result of a failed, cancelled or timed-out task keeps the files, the diff and the worker's last message.
+- Files changed with opencode's `patch` tool, which OpenAI models use, appear in the result; edits that failed no longer do.
+- `documents` in the result no longer shows the old content of a file that the worker wrote and then edited. Such a file is only listed in `files_changed`.
 
 ## [0.1.3] - 2026-12-21
 
