@@ -10,6 +10,12 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 ### Added
 
 - `submit_task` and `setup_status` say in `update_notice` when the session still runs an older server than the one installed, so the agent can ask you to open a new session. It works for updates made after this version.
+- `submit_task` takes `time_limit_seconds`, up to 24 hours, for tasks that need more or less than the default hour.
+
+### Changed
+
+- A task that reaches its time limit becomes `interrupted` instead of `failed`: it keeps its checkpoint and `resume_task` continues it.
+- `opencode.task_timeout_seconds` also applies to the workers of `claude` accounts. Before, they always had one hour.
 
 ### Fixed
 

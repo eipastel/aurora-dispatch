@@ -4,6 +4,7 @@
 package opencode
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -121,13 +122,15 @@ func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (out core.Outcom
 			return allKeysLimited(providerOf(spec.Model)), nil
 		}
 	}
-	runCtx, cancel := context.WithTimeout(ctx, r.timeout)
+	limit := cmp.Or(spec.TimeLimit, r.timeout)
+	runCtx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	result := r.execute(runCtx, spec, lease)
 	outcome := result.stream.outcome()
 	outcome.Duration = time.Since(started)
 	if ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-		return failed(outcome, fmt.Sprintf("worker stopped: time limit of %s reached", r.timeout)), nil
+		outcome.Status, outcome.Detail = core.OutcomeTimedOut, fmt.Sprintf("worker stopped: time limit of %s reached", limit)
+		return outcome, nil
 	}
 	final, err := r.classify(ctx, spec, outcome, result)
 	r.markKeyLimit(lease, &final)

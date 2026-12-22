@@ -76,7 +76,10 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 		plans: usageplan.New(nil, nil),
 	}
 	provider := static.NewWithRestriction(l.restriction)
-	claude := claudecode.New(claudecode.Config{Observer: guardObserver{guard: l.guard}}, logger)
+	claude := claudecode.New(claudecode.Config{
+		Observer: guardObserver{guard: l.guard},
+		Timeout:  time.Duration(cfg.OpenCode.TaskTimeoutSeconds) * time.Second,
+	}, logger)
 	general, restore := buildRunner(cfg, layout, l.pool, logger)
 	runner := routingRunner{claude: claude, general: general}
 	engine := core.NewEngine(coreConfig(cfg), store, scratch.New(layout.RunsDir()), runner,

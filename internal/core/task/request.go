@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Request is the submit input: what the supervisor asks for.
@@ -27,7 +28,12 @@ type Request struct {
 	Deliverables []string
 	// Title is a short label for listings.
 	Title string
+	// TimeLimit caps each worker run; zero means the configured default.
+	TimeLimit time.Duration
 }
+
+// MaxTimeLimit is the longest time limit a task may ask for.
+const MaxTimeLimit = 24 * time.Hour
 
 // Validate checks the request fields, without touching the filesystem.
 func (r Request) Validate() error {
@@ -42,6 +48,9 @@ func (r Request) Validate() error {
 	}
 	if filepath.Clean(r.Workspace) != r.Workspace {
 		return fmt.Errorf("%w: workspace must be a clean absolute path", ErrInvalidWorkspace)
+	}
+	if r.TimeLimit < 0 || r.TimeLimit > MaxTimeLimit {
+		return fmt.Errorf("%w: the time limit must be between 1 second and %s", ErrInvalidArgument, MaxTimeLimit)
 	}
 	if r.DifficultyHint != "" {
 		if _, err := ParseDifficulty(r.DifficultyHint); err != nil {

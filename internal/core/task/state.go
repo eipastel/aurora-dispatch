@@ -20,7 +20,8 @@ const (
 	StateFailed State = "failed"
 	// StateCancelled means the task was stopped by the supervisor.
 	StateCancelled State = "cancelled"
-	// StateInterrupted means the server process that ran the task stopped.
+	// StateInterrupted means the server process that ran the task stopped or
+	// its worker reached the time limit.
 	// Nobody works on the task, but it can be resumed from its checkpoint.
 	StateInterrupted State = "interrupted"
 )

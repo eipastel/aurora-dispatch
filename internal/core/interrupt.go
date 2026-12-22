@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/eipastel/aurora-dispatch/internal/core/task"
 )
@@ -12,26 +13,30 @@ import (
 // is shutting down, as opposed to one the supervisor cancelled.
 var errServerStopped = errors.New("the server process stopped")
 
-// interruptedDetail is the error of an interrupted task.
+// resumeHint ends the error of every interrupted task. What stands before
+// its semicolon is the reason, which the next worker is told.
+const resumeHint = "; call resume_task to continue from the last checkpoint"
+
+// interruptedDetail is the error of a task whose server process stopped.
 const interruptedDetail = "the aurora-dispatch server process that ran this task stopped before finishing it, " +
-	"probably because its agent session was closed; call resume_task to continue from the last checkpoint"
+	"probably because its agent session was closed" + resumeHint
 
 // finalizeStopped ends a task whose context was cancelled, by the supervisor
 // or by the shutdown of this process.
 func (e *Engine) finalizeStopped(ctx context.Context, t task.Task, st *attemptState) {
 	if errors.Is(context.Cause(ctx), errServerStopped) {
-		e.finalizeInterrupted(ctx, t, st)
+		e.finalizeInterrupted(ctx, t, st, interruptedDetail)
 		return
 	}
 	e.finalizeCancelled(ctx, t, st)
 }
 
-// finalizeInterrupted stores the interrupted state (ADR-0024).
-func (e *Engine) finalizeInterrupted(ctx context.Context, t task.Task, st *attemptState) {
+// finalizeInterrupted stores the interrupted state (ADR-0024, ADR-0027).
+func (e *Engine) finalizeInterrupted(ctx context.Context, t task.Task, st *attemptState, detail string) {
 	e.finalize(ctx, t, task.StateInterrupted, st, Outcome{
 		Status:  OutcomeFailed,
-		Summary: "The task was interrupted: " + interruptedDetail + ". The worker's changes remain in the workspace.",
-		Detail:  interruptedDetail,
+		Summary: "The task was interrupted: " + detail + ". The worker's changes remain in the workspace." + st.lastMessage(),
+		Detail:  detail,
 	})
 }
 
@@ -78,7 +83,7 @@ func (e *Engine) restart(ctx context.Context, t task.Task, model string, allowSw
 	if err != nil {
 		return err
 	}
-	reason := errServerStopped.Error()
+	reason, _, _ := strings.Cut(t.Error, ";")
 	ls := &loopState{
 		excluded: exclusions{}, brief: buildBrief(t, cp, t.Model, reason, e.now()),
 		lastModel: t.Model, pauseReason: reason,

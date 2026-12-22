@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"path/filepath"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -20,6 +21,7 @@ type submitTaskIn struct {
 	ProtectedPaths   []string `json:"protected_paths,omitempty" jsonschema:"Globs relative to the workspace that must not be modified."`
 	Deliverables     []string `json:"deliverables,omitempty" jsonschema:"Paths relative to the workspace where the real product of the task must be written. Never for a summary or report of what was done."`
 	Title            string   `json:"title,omitempty" jsonschema:"Short label for listings."`
+	TimeLimitSeconds int      `json:"time_limit_seconds,omitempty" jsonschema:"How long one worker run may take, up to 86400. Default 3600 unless configured otherwise. Raise it for large tasks; a task stopped by it becomes interrupted and resume_task continues it."`
 }
 
 // submitTaskOut is the submit_task output.
@@ -34,6 +36,9 @@ type submitTaskOut struct {
 
 // submitTask creates a task and returns immediately.
 func (s *Server) submitTask(ctx context.Context, _ *mcp.CallToolRequest, in submitTaskIn) (*mcp.CallToolResult, submitTaskOut, error) {
+	if in.TimeLimitSeconds < 0 || in.TimeLimitSeconds > int(task.MaxTimeLimit/time.Second) { // Before the conversion can overflow.
+		return failErr[submitTaskOut](errInvalid("time_limit_seconds must be between 0 and %d", int(task.MaxTimeLimit/time.Second)))
+	}
 	req := task.Request{
 		Instructions:     in.Instructions,
 		Workspace:        normalizeWorkspace(in.Workspace),
@@ -44,6 +49,7 @@ func (s *Server) submitTask(ctx context.Context, _ *mcp.CallToolRequest, in subm
 		ProtectedPaths:   in.ProtectedPaths,
 		Deliverables:     in.Deliverables,
 		Title:            in.Title,
+		TimeLimit:        time.Duration(in.TimeLimitSeconds) * time.Second,
 	}
 	t, err := s.engine.Submit(ctx, req)
 	if err != nil {

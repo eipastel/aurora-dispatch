@@ -110,7 +110,9 @@ type OpenCodeFile struct {
 	Agent string `json:"agent,omitempty"`
 	// MaxSteps caps the agent steps of one worker run, default 150.
 	MaxSteps int `json:"max_steps,omitempty"`
-	// TaskTimeoutSeconds caps the wall-clock time of one worker run, default 3600.
+	// TaskTimeoutSeconds caps the wall-clock time of one worker run, default
+	// 3600. It applies to the workers of claude accounts too, and a task may
+	// set its own limit.
 	TaskTimeoutSeconds int `json:"task_timeout_seconds,omitempty"`
 }
 
@@ -125,7 +127,7 @@ type FakeFile struct {
 type FakeStep struct {
 	// Model selects the step by model id; empty matches any model.
 	Model string `json:"model,omitempty"`
-	// Status is completed, limit_hit or failed. Default completed.
+	// Status is completed, limit_hit, timed_out or failed. Default completed.
 	Status string `json:"status,omitempty"`
 	// Summary is the worker's final message.
 	Summary string `json:"summary,omitempty"`

@@ -5,6 +5,7 @@
 package claudecode
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -95,7 +96,8 @@ func modelOf(model string) string {
 func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (core.Outcome, error) {
 	started := time.Now()
 	provider := providerOf(spec.Model)
-	runCtx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
+	limit := cmp.Or(spec.TimeLimit, r.cfg.Timeout)
+	runCtx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	s := newStream(provider, spec.Workspace, r.cfg.Observer, cancel)
 	stderr, waitErr := r.execute(runCtx, spec, s)
@@ -108,7 +110,7 @@ func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (core.Outcome, e
 	case outcome.Status == core.OutcomeLimitHit:
 		// The stream already named the limit or the cap.
 	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
-		outcome.Status, outcome.Detail = core.OutcomeFailed, fmt.Sprintf("worker stopped: time limit of %s reached", r.cfg.Timeout)
+		outcome.Status, outcome.Detail = core.OutcomeTimedOut, fmt.Sprintf("worker stopped: time limit of %s reached", limit)
 	case waitErr != nil && outcome.Status == core.OutcomeCompleted:
 		outcome.Status = core.OutcomeFailed
 		outcome.Detail = firstNonEmpty(stderr, waitErr.Error())

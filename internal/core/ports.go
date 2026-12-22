@@ -41,6 +41,8 @@ type RunnerSpec struct {
 	// Deliverables lists the paths, relative to the workspace, where the
 	// requested output must be written.
 	Deliverables []string
+	// TimeLimit caps this run; zero means the runner's own default.
+	TimeLimit time.Duration
 }
 
 // OutcomeStatus says how a worker execution ended.
@@ -54,6 +56,9 @@ const (
 	OutcomeLimitHit OutcomeStatus = "limit_hit"
 	// OutcomeFailed means the worker ended in error.
 	OutcomeFailed OutcomeStatus = "failed"
+	// OutcomeTimedOut means the worker was stopped at its time limit. The
+	// work done so far can be continued.
+	OutcomeTimedOut OutcomeStatus = "timed_out"
 )
 
 // Outcome is the result of one worker execution.

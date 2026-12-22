@@ -13,7 +13,7 @@ import (
 type ScriptStep struct {
 	// Model selects the step by model id; empty matches any model.
 	Model string
-	// Status is completed, limit_hit or failed. Default completed.
+	// Status is completed, limit_hit, timed_out or failed. Default completed.
 	Status string
 	// Summary is the worker's final message.
 	Summary string
@@ -55,6 +55,8 @@ func outcomeStatus(s string) core.OutcomeStatus {
 	switch s {
 	case "limit_hit":
 		return core.OutcomeLimitHit
+	case "timed_out":
+		return core.OutcomeTimedOut
 	case "failed":
 		return core.OutcomeFailed
 	default:
