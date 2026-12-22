@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-22
+
+This patch changes how some things behave: a task that reaches its time limit becomes `interrupted` instead of `failed`, a worker that prints nothing for 20 minutes is stopped, and `opencode.task_timeout_seconds` also applies to `claude` accounts. If your workers run single commands longer than 20 minutes, raise `opencode.stall_timeout_seconds`. After updating, open new agent sessions once their running tasks are finished: an open session keeps the older server.
+
 ### Added
 
 - `submit_task` and `setup_status` say in `update_notice` when the session still runs an older server than the one installed, so the agent can ask you to open a new session. It works for updates made after this version.
@@ -132,7 +136,8 @@ First public release.
 - A final provider error event (for example a free tier running out) is recognised as a limit and handed off, and any other error explains the failure.
 - Protected paths are read-only for workers, not off limits.
 
-[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.1...v0.1.2
