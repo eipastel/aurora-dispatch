@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Added
+
+- `submit_task` and `setup_status` say in `update_notice` when the session still runs an older server than the one installed, so the agent can ask you to open a new session. It works for updates made after this version.
+
 ### Fixed
 
 - A change of models, keys, usage caps or plans reaches every open session at its next tool call. Before, a session kept the configuration it started with: a model added elsewhere was "not configured" for `submit_task` and "already configured" for `add_model`.

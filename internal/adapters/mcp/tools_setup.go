@@ -104,10 +104,11 @@ type emptyIn struct{}
 
 // setupStatusOut is the setup_status output.
 type setupStatusOut struct {
-	ConfigPath  string          `json:"config_path"`
-	Models      []statusModel   `json:"models"`
-	Credentials []statusKeys    `json:"credentials"`
-	Accounts    []statusAccount `json:"accounts"`
+	ConfigPath   string          `json:"config_path"`
+	UpdateNotice string          `json:"update_notice,omitempty"`
+	Models       []statusModel   `json:"models"`
+	Credentials  []statusKeys    `json:"credentials"`
+	Accounts     []statusAccount `json:"accounts"`
 }
 
 type statusModel struct {
@@ -140,7 +141,7 @@ func (s *Server) setupStatus(ctx context.Context, _ *mcp.CallToolRequest, _ empt
 	if err != nil {
 		return failErr[setupStatusOut](err)
 	}
-	out := setupStatusOut{ConfigPath: st.ConfigPath, Models: []statusModel{}, Credentials: []statusKeys{}, Accounts: []statusAccount{}}
+	out := setupStatusOut{ConfigPath: st.ConfigPath, UpdateNotice: s.updateNotice(ctx), Models: []statusModel{}, Credentials: []statusKeys{}, Accounts: []statusAccount{}}
 	for _, m := range st.Models {
 		out.Models = append(out.Models, statusModel{ID: m.ID, Status: m.Status, Min: m.Min, Max: m.Max})
 	}

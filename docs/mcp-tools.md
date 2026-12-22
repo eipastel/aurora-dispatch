@@ -37,7 +37,7 @@ Creates a task and returns immediately. With no models configured the tool fails
 | `deliverables` | string[] | no | Paths relative to the workspace where the real product of the task must be written. Never for a summary or report of what was done: the worker is forbidden to create files the task did not list as deliverables, and `get_result` already returns the summary, the changed files and, on request, a diff. |
 | `title` | string | no | Short label for listings. |
 
-Returns: `task_id`, `state`, `estimated_difficulty`, `model` (chosen or forced) and `next_step` (a hint to call `wait_tasks` instead of ending the turn).
+Returns: `task_id`, `state`, `estimated_difficulty`, `model` (chosen or forced) and `next_step` (a hint to call `wait_tasks` instead of ending the turn). `update_notice` appears when another version was installed after this session's server started: the agent passes it on, because only a new session uses the new version.
 
 ### `get_task`
 
@@ -123,7 +123,7 @@ An agent configures aurora-dispatch through these tools, so the user never edits
 
 | Tool | Does |
 |---|---|
-| `setup_status` | Models in preference order with status (`available`, `limited`, `capped`), key pools (keys, resting) and capped accounts with current usage and the reason they are blocked. |
+| `setup_status` | Models in preference order with status (`available`, `limited`, `capped`), key pools (keys, resting) and capped accounts with current usage and the reason they are blocked. Also `update_notice`, as in `submit_task`. |
 | `discover_models` | What the harness can reach, grouped by provider with how many are already configured; with `provider` it lists that provider's ids. |
 | `add_model` / `remove_model` | Edit the catalog. `add_model` takes `id`, `min`, `max`, optional `max_concurrent` and `position` (the order is the preference order: free models first). |
 | `set_credentials` / `remove_credentials` | Register where a provider's keys come from: `provider`, `env` (the variable the harness reads) and `keys_file` (absolute path inside the user's home, one key per line) or `keys_env`. Returns only the number of keys. |
