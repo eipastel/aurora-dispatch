@@ -75,6 +75,7 @@ func (e *Engine) attempt(ctx context.Context, t task.Task, model, runDir, brief 
 		CheckpointPath: checkpointPath,
 		Prompt:         BuildPrompt(t, brief, checkpointPath),
 		Deliverables:   t.Deliverables,
+		TimeLimit:      t.TimeLimit,
 	}
 	started := e.now()
 	outcome, err := e.runner.Run(ctx, spec)

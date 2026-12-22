@@ -16,7 +16,7 @@ queued, paused_by_limit -> failed, cancelled, interrupted
 ```
 
 - `paused_by_limit`: the current model hit its limit. If the model was not forced, or `allow_model_switch` is true, the router picks another model and the task goes back to `running` through a handoff. Otherwise it waits here until the quota resets or the supervisor calls `resume_task`. A model that hit its limit is tried again by the same task when its cooldown ends (5 minutes when none is configured) or when its provider reports quota again.
-- `interrupted`: the server process that ran the task stopped, usually because its agent session was closed. Nobody works on the task, and `resume_task` continues it from its last checkpoint, in any session ([ADR-0024](adr/0024-resume-interrupted-tasks.md)). When the process was killed, another server marks the task about two minutes later.
+- `interrupted`: the server process that ran the task stopped, usually because its agent session was closed, or the worker reached its time limit ([ADR-0027](adr/0027-time-limit-interrupts.md)); `error` says which. Nobody works on the task, and `resume_task` continues it from its last checkpoint, in any session ([ADR-0024](adr/0024-resume-interrupted-tasks.md)). When the process was killed, another server marks the task about two minutes later.
 - `completed`, `failed` and `cancelled` are final. `wait_tasks` and `get_result` treat `interrupted` as finished too: its result holds what is known of the work so far.
 
 ## Tools
@@ -36,6 +36,7 @@ Creates a task and returns immediately. With no models configured the tool fails
 | `protected_paths` | string[] | no | Globs relative to the workspace the worker must not touch. They are communicated to the worker through its instructions only; other sessions may work in the same workspace and aurora-dispatch never reverts anything (see [ADR-0011](adr/0011-remove-guard-revert.md)). |
 | `deliverables` | string[] | no | Paths relative to the workspace where the real product of the task must be written. Never for a summary or report of what was done: the worker is forbidden to create files the task did not list as deliverables, and `get_result` already returns the summary, the changed files and, on request, a diff. |
 | `title` | string | no | Short label for listings. |
+| `time_limit_seconds` | integer | no | How long one worker run may take, up to 86400. Default: `opencode.task_timeout_seconds`, 3600. A run stopped by it leaves the task `interrupted`; a handoff and a resume start a new run with the same limit. |
 
 Returns: `task_id`, `state`, `estimated_difficulty`, `model` (chosen or forced) and `next_step` (a hint to call `wait_tasks` instead of ending the turn). `update_notice` appears when another version was installed after this session's server started: the agent passes it on, because only a new session uses the new version.
 

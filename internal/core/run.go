@@ -115,12 +115,15 @@ func (e *Engine) step(ctx context.Context, lt *liveTask, t *task.Task, st *attem
 		}
 		e.finalize(ctx, *t, task.StateCompleted, st, outcome)
 		return false
-	case OutcomeFailed:
-		if ctx.Err() != nil {
+	case OutcomeFailed, OutcomeTimedOut:
+		switch {
+		case ctx.Err() != nil:
 			e.finalizeStopped(ctx, *t, st)
-			return false
+		case outcome.Status == OutcomeTimedOut:
+			e.finalizeInterrupted(ctx, *t, st, outcome.Detail+resumeHint)
+		default:
+			e.finalizeFailed(ctx, *t, st, outcome.Detail)
 		}
-		e.finalizeFailed(ctx, *t, st, outcome.Detail)
 		return false
 	default: // OutcomeLimitHit
 		return e.resumeFromLimit(ctx, lt, t, st, ls, model, outcome)

@@ -103,11 +103,20 @@ func TestRequestValidate(t *testing.T) {
 		{"empty protected", func(r *Request) { r.ProtectedPaths = []string{" "} }, "invalid_argument"},
 		{"absolute deliverable", func(r *Request) { r.Deliverables = []string{t.TempDir()} }, "invalid_argument"},
 		{"escaping deliverable", func(r *Request) { r.Deliverables = []string{"../out"} }, "invalid_argument"},
+		{"negative time limit", func(r *Request) { r.TimeLimit = -time.Second }, "invalid_argument"},
+		{"time limit above 24h", func(r *Request) { r.TimeLimit = MaxTimeLimit + time.Second }, "invalid_argument"},
+		{"time limit of exactly 24h", func(r *Request) { r.TimeLimit = 24 * time.Hour }, ""},
 	}
 	for _, tt := range tests {
 		r := ok
 		tt.mut(&r)
 		err := r.Validate()
+		if tt.code == "" {
+			if err != nil {
+				t.Errorf("%s: rejected: %v", tt.name, err)
+			}
+			continue
+		}
 		var te *Error
 		if !errors.As(err, &te) || te.Code != tt.code {
 			t.Errorf("%s: got %v, want code %s", tt.name, err, tt.code)

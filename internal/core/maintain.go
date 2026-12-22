@@ -140,6 +140,6 @@ func (e *Engine) abandon(ctx context.Context, id string, cancelled bool) error {
 		e.finalizeCancelled(ctx, t, st)
 		return nil
 	}
-	e.finalizeInterrupted(ctx, t, st)
+	e.finalizeInterrupted(ctx, t, st, interruptedDetail)
 	return nil
 }

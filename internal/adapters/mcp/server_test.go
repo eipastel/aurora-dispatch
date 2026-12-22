@@ -76,6 +76,31 @@ func TestSubmitTaskValidates(t *testing.T) {
 	}
 }
 
+func TestSubmitTaskTimeLimit(t *testing.T) {
+	engine, _ := newTestEngine(t)
+	s := New(engine, testLogger())
+	// -18446744073 s wraps around to a positive 0.7 s as a time.Duration.
+	for _, seconds := range []int64{-1, -18446744073, 86401, 18446744074} {
+		if int64(int(seconds)) != seconds {
+			continue // Does not fit the int of a 32-bit platform.
+		}
+		_, errBody := call(t, s.submitTask, submitTaskIn{Instructions: "x", Workspace: t.TempDir(), TimeLimitSeconds: int(seconds)})
+		if errBody == nil || errBody.Code != "invalid_argument" {
+			t.Errorf("%d s: expected invalid_argument, got %+v", seconds, errBody)
+		}
+	}
+	out, errBody := call(t, s.submitTask, submitTaskIn{Instructions: "x", Workspace: t.TempDir(), TimeLimitSeconds: 7200})
+	if errBody != nil {
+		t.Fatalf("submit failed: %+v", errBody)
+	}
+	if _, errBody = call(t, s.waitTasks, waitTasksIn{TaskIDs: []string{out.TaskID}, Timeout: 30}); errBody != nil {
+		t.Fatalf("wait failed: %+v", errBody)
+	}
+	if stored, err := engine.Get(context.Background(), out.TaskID); err != nil || stored.TimeLimit != 2*time.Hour {
+		t.Errorf("time limit = %s, %v; want 2h", stored.TimeLimit, err)
+	}
+}
+
 func TestSubmitTaskReturnsPreview(t *testing.T) {
 	engine, _ := newTestEngine(t, runnerfake.Script{
 		Outcome: core.Outcome{Status: core.OutcomeCompleted, Summary: "done"},

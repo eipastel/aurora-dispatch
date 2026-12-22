@@ -47,7 +47,7 @@ The dependency rule: `adapters → core`, never the reverse. Ports live in the c
 
 ## Task lifecycle
 
-`queued → running → (paused_by_limit → running)* → completed | failed | cancelled`
+`queued → running → (paused_by_limit → running)* → completed | failed | cancelled | interrupted (→ queued)`
 
 A call to submit returns a task id immediately. The caller polls status or waits for results, so many tasks run in parallel without blocking.
 

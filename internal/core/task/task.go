@@ -28,6 +28,8 @@ type Task struct {
 	// Deliverables lists paths, relative to the workspace, where the
 	// requested output must be written.
 	Deliverables []string
+	// TimeLimit caps each worker run; zero means the configured default.
+	TimeLimit time.Duration
 	// State is the current lifecycle state.
 	State State
 	// Model is the model the current or last worker used.

@@ -22,6 +22,8 @@ How to word the instructions:
 - Set `difficulty_hint` (`trivial`, `easy`, `medium`, `hard`, `critical`). It
   decides which model runs the task, and you know the task better than the
   server does.
+- Set `time_limit_seconds` when the task may take more than an hour, or split
+  the task.
 - List `deliverables` — the files that are the real product of the task.
   Deliverables are never a report of what was done: never ask for a summary,
   report, log or notes file. `get_result` already returns the summary, the
@@ -51,7 +53,8 @@ How to run it:
 5. `cancel_task` stops a task you no longer want. A paused task
    (`paused_by_limit`) resumes automatically when quota returns, or with
    `resume_task` on the model of your choice.
-6. Closing the session interrupts its running tasks. They keep their
+6. Closing the session interrupts its running tasks, and so does reaching
+   the time limit. They keep their
    progress: `list_tasks` with `state: interrupted` finds them, and
    `resume_task` continues one from its last checkpoint, from any session.
 

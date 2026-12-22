@@ -197,6 +197,7 @@ func (e *Engine) record(req task.Request, estimated task.Difficulty, model strin
 		AllowModelSwitch:    allowSwitch(req),
 		ProtectedPaths:      append([]string(nil), req.ProtectedPaths...),
 		Deliverables:        append([]string(nil), req.Deliverables...),
+		TimeLimit:           req.TimeLimit,
 		State:               task.StateQueued,
 		Model:               model,
 		CreatedAt:           e.now(),

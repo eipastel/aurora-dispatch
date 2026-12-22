@@ -25,11 +25,16 @@ func finalContext(ctx context.Context) (context.Context, context.CancelFunc) {
 // (ADR-0011).
 func (e *Engine) finalizeFailed(ctx context.Context, t task.Task, st *attemptState, detail string) {
 	summary := fmt.Sprintf("The task failed: %s The worker's changes remain in the workspace.", detail)
-	if st.message != "" {
-		summary += "\n\nThe worker's last message:\n" + st.message
-	}
-	outcome := Outcome{Status: OutcomeFailed, Summary: summary, Detail: detail}
+	outcome := Outcome{Status: OutcomeFailed, Summary: summary + st.lastMessage(), Detail: detail}
 	e.finalize(ctx, t, task.StateFailed, st, outcome)
+}
+
+// lastMessage renders what the worker said last, for a task it did not finish.
+func (st *attemptState) lastMessage() string {
+	if st.message == "" {
+		return ""
+	}
+	return "\n\nThe worker's last message:\n" + st.message
 }
 
 // finalizeCancelled stores the cancelled state without touching the
