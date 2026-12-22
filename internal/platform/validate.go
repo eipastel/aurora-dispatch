@@ -18,6 +18,12 @@ func (f File) Validate() error {
 	if s := f.OpenCode.StallTimeoutSeconds; s != nil && *s < 0 {
 		return fmt.Errorf("platform: opencode.stall_timeout_seconds must not be negative, got %d", *s)
 	}
+	for _, m := range f.Models {
+		// checking is what listings report while usage is read.
+		if m.Status == "checking" {
+			return fmt.Errorf("platform: model %q cannot be declared with status checking", m.ID)
+		}
+	}
 	for provider, a := range f.Accounts {
 		if err := a.validate(provider); err != nil {
 			return err

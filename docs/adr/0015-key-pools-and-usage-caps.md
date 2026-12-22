@@ -16,6 +16,8 @@ Free quotas are small and per key, subscriptions belong to people who must not b
 
 **Claude Code runner** (`internal/adapters/runner/claudecode`). Accounts of type `claude` run workers with `claude -p --output-format stream-json`, one `CLAUDE_CONFIG_DIR` per provider, no session persistence, the shared worker instructions (`core.WorkerInstructions`) and no settings, MCP or skills from the workspace. The login stays in the CLI's directory; aurora-dispatch never opens it. Process-tree stopping moved to `runner/proc`, shared with the opencode runner.
 
+**Listings do not wait.** A reading can take up to 90 seconds, so `list_models` and `setup_status` show the last known state and start a background read (`Guard.Peek`, through the provider port's `LastKnownModels`); a capped account never read is `checking`. Routing still waits for a real reading (`Guard.Allowed`), and the server cancels the background reads when it stops.
+
 ## Consequences
 
 - Order in `models` is the preference order: put free models first, then capped subscriptions, then paid plans.

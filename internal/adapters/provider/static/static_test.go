@@ -16,7 +16,7 @@ func TestModelWithoutUsableCredentialIsLimited(t *testing.T) {
 			return routing.ModelCapped
 		}
 		return ""
-	},
+	}, nil,
 		Declared{ID: "google/gemini-flash"},
 		Declared{ID: "claude-friend/sonnet"},
 		Declared{ID: "opencode/big-pickle"},

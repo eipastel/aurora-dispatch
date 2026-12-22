@@ -7,6 +7,7 @@ package usagecap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -64,6 +65,11 @@ type Guard struct {
 	ttl     time.Duration
 	logger  *slog.Logger
 	entries map[string]*entry
+	// ctx ends the background reads; cancel and closed belong to Close.
+	ctx    context.Context
+	cancel context.CancelFunc
+	closed bool
+	wg     sync.WaitGroup
 }
 
 // entry is the state of one guarded provider.
@@ -75,6 +81,9 @@ type entry struct {
 	at      time.Time
 	failed  bool
 	reason  string
+	// pending marks a background read that has not ended, reading one in
+	// progress by anyone.
+	pending, inflight bool
 	// turn holds one token: only its owner may read the source.
 	turn chan struct{}
 }
@@ -91,14 +100,21 @@ func New(ttl time.Duration, now func() time.Time, logger *slog.Logger) *Guard {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	return &Guard{now: now, ttl: ttl, logger: logger, entries: make(map[string]*entry)}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Guard{now: now, ttl: ttl, logger: logger, entries: make(map[string]*entry), ctx: ctx, cancel: cancel}
 }
 
 // Add guards a provider with caps read from source.
 func (g *Guard) Add(provider string, caps Caps, source Source) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.entries[provider] = &entry{caps: caps, source: source, turn: make(chan struct{}, 1)}
+	// The turn survives a change of caps, so a provider is never read twice
+	// at once.
+	turn := make(chan struct{}, 1)
+	if old, ok := g.entries[provider]; ok {
+		turn = old.turn
+	}
+	g.entries[provider] = &entry{caps: caps, source: source, turn: turn}
 }
 
 // Remove stops guarding a provider.
@@ -191,6 +207,11 @@ func (g *Guard) refresh(ctx context.Context, provider string, e *entry) error {
 func (g *Guard) fresh(e *entry) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	return g.freshLocked(e)
+}
+
+// freshLocked is fresh for a caller that holds mu.
+func (g *Guard) freshLocked(e *entry) bool {
 	wait := g.ttl
 	if e.failed {
 		wait = failureBackoff
@@ -200,9 +221,17 @@ func (g *Guard) fresh(e *entry) bool {
 
 // read reads the source once and records the result.
 func (g *Guard) read(ctx context.Context, provider string, e *entry) {
+	g.mu.Lock()
+	e.inflight = true
+	g.mu.Unlock()
 	reading, err := e.source.Read(ctx)
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	e.inflight = false
+	// A read stopped by Close says nothing about the account.
+	if err != nil && errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
 	e.at = g.now()
 	if err != nil {
 		e.failed, e.reason = true, "usage cannot be read: "+err.Error()

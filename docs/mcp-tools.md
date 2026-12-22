@@ -98,7 +98,7 @@ Returns every configured model:
 | Field | Meaning |
 |---|---|
 | `id` | `<provider>/<model>` |
-| `status` | `available`, `limited` or `unavailable` |
+| `status` | `available`, `limited`, `capped`, `unavailable` or `checking`: the account has a usage cap and its usage was never read, so call again shortly. The answer never waits for a reading; otherwise it shows the last known status while a newer one is read. |
 | `quota` | Remaining amount and unit, when the provider reports it. |
 | `resets_at` | When the quota resets, when known. |
 | `difficulty_range` | Easiest and hardest difficulty the router sends to this model. |
@@ -128,7 +128,7 @@ An agent configures aurora-dispatch through these tools, so the user never edits
 
 | Tool | Does |
 |---|---|
-| `setup_status` | Models in preference order with status (`available`, `limited`, `capped`), key pools (keys, resting) and capped accounts with current usage and the reason they are blocked. Also `update_notice`, as in `submit_task`. |
+| `setup_status` | Models in preference order with status (as in `list_models`), key pools (keys, resting) and capped accounts with their last known usage and the reason they are blocked. It answers at once: `checking` on an account means its usage is being read in the background, so call again shortly if the figure is needed. Also `update_notice`, as in `submit_task`. |
 | `discover_models` | What the harness can reach, grouped by provider with how many are already configured; with `provider` it lists that provider's ids. |
 | `add_model` / `remove_model` | Edit the catalog. `add_model` takes `id`, `min`, `max`, optional `max_concurrent` and `position` (the order is the preference order: free models first). |
 | `set_credentials` / `remove_credentials` | Register where a provider's keys come from: `provider`, `env` (the variable the harness reads) and `keys_file` (absolute path inside the user's home, one key per line) or `keys_env`. Returns only the number of keys. |

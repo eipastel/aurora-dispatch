@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Changed
+
+- `setup_status` and `list_models` answer at once with the last known state instead of waiting for account usage to be read; a capped account not read yet shows `checking`. Routing still waits for the reading.
+
 ## [0.1.5] - 2026-12-22
 
 This patch changes how some things behave: a task that reaches its time limit becomes `interrupted` instead of `failed`, a worker that prints nothing for 20 minutes is stopped, and `opencode.task_timeout_seconds` also applies to `claude` accounts. If your workers run single commands longer than 20 minutes, raise `opencode.stall_timeout_seconds`. After updating, open new agent sessions once their running tasks are finished: an open session keeps the older server.

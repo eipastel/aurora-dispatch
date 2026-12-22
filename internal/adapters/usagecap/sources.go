@@ -16,6 +16,10 @@ import (
 	"time"
 )
 
+// pipeWait bounds how long a finished or killed probe waits for processes it
+// started to release its output, so a cancelled read always returns.
+const pipeWait = 5 * time.Second
+
 // ClaudeSource reads the usage of a Claude subscription by running one tiny
 // request on that account: the CLI reports the account windows in its event
 // stream. The login stays inside the CLI's own config directory; this code
@@ -46,6 +50,7 @@ func (s ClaudeSource) Read(ctx context.Context) (Reading, error) {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	// Run from the temp directory so no project is touched.
 	cmd.Dir = os.TempDir()
+	cmd.WaitDelay = pipeWait
 	cmd.Env = os.Environ()
 	if s.ConfigDir != "" {
 		cmd.Env = append(cmd.Env, "CLAUDE_CONFIG_DIR="+s.ConfigDir)
@@ -222,8 +227,11 @@ func (s CommandSource) Read(ctx context.Context) (Reading, error) {
 	if len(s.Command) == 0 {
 		return Reading{}, errors.New("usage command is empty")
 	}
-	out, err := exec.CommandContext(ctx, s.Command[0], s.Command[1:]...).Output()
-	if err != nil {
+	cmd := exec.CommandContext(ctx, s.Command[0], s.Command[1:]...)
+	cmd.WaitDelay = pipeWait
+	out, err := cmd.Output()
+	// ErrWaitDelay: the command succeeded but left a process holding its pipe.
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		return Reading{}, fmt.Errorf("usage command failed: %w", err)
 	}
 	var v struct {

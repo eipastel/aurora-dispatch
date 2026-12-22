@@ -35,9 +35,22 @@ type aggregated []Provider
 
 // Models implements Provider by concatenating every provider's models.
 func (a aggregated) Models(ctx context.Context) ([]routing.ModelInfo, error) {
+	return a.concat(ctx, Provider.Models)
+}
+
+// LastKnownModels implements Provider the same way, without waiting.
+func (a aggregated) LastKnownModels(ctx context.Context) ([]routing.ModelInfo, error) {
+	return a.concat(ctx, Provider.LastKnownModels)
+}
+
+// modelsQuery is one of the two ways to ask a provider for its models.
+type modelsQuery func(Provider, context.Context) ([]routing.ModelInfo, error)
+
+// concat joins what query returns for every provider.
+func (a aggregated) concat(ctx context.Context, query modelsQuery) ([]routing.ModelInfo, error) {
 	var all []routing.ModelInfo
 	for _, p := range a {
-		models, err := p.Models(ctx)
+		models, err := query(p, ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -58,12 +71,23 @@ func aggregate(providers []Provider) Provider {
 	}
 }
 
-// snapshot returns the current model list: configured models with live
-// status when a provider reports it, and what the server processes share.
+// snapshot returns the current model list for routing decisions: configured
+// models with checked status when a provider reports it, and what the server
+// processes share.
 func (c *catalog) snapshot(ctx context.Context, now time.Time) ([]routing.ModelInfo, error) {
+	return c.merge(ctx, now, Provider.Models)
+}
+
+// lastKnown is snapshot for listings: it does not wait for providers.
+func (c *catalog) lastKnown(ctx context.Context, now time.Time) ([]routing.ModelInfo, error) {
+	return c.merge(ctx, now, Provider.LastKnownModels)
+}
+
+// merge builds the model list from what query reports.
+func (c *catalog) merge(ctx context.Context, now time.Time, query modelsQuery) ([]routing.ModelInfo, error) {
 	live := make(map[string]routing.ModelInfo)
 	if c.provider != nil {
-		reported, err := c.provider.Models(ctx)
+		reported, err := query(c.provider, ctx)
 		if err != nil {
 			return nil, fmt.Errorf("%w: provider status: %v", task.ErrInternal, err)
 		}
@@ -75,6 +99,11 @@ func (c *catalog) snapshot(ctx context.Context, now time.Time) ([]routing.ModelI
 	if err != nil {
 		return nil, err
 	}
+	return c.describe(live, shared), nil
+}
+
+// describe lays the live and shared status over the configured models.
+func (c *catalog) describe(live map[string]routing.ModelInfo, shared sharedView) []routing.ModelInfo {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	out := make([]routing.ModelInfo, 0, len(c.cfg.Models))
@@ -92,13 +121,14 @@ func (c *catalog) snapshot(ctx context.Context, now time.Time) ([]routing.ModelI
 			info.QuotaUnit = l.QuotaUnit
 			info.ResetsAt = l.ResetsAt
 		}
-		if until, ok := shared.resting[cfgModel.ID]; ok && info.Status == routing.ModelAvailable {
+		open := info.Status == routing.ModelAvailable || info.Status == routing.ModelChecking
+		if until, ok := shared.resting[cfgModel.ID]; ok && open {
 			info.Status = routing.ModelLimited
 			info.ResetsAt = until
 		}
 		out = append(out, info)
 	}
-	return out, nil
+	return out
 }
 
 // sharedView is one reading of the shared state.

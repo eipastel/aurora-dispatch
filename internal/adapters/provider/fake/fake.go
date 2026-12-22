@@ -39,6 +39,11 @@ func (p *Provider) Models(_ context.Context) ([]routing.ModelInfo, error) {
 	return out, nil
 }
 
+// LastKnownModels implements the provider port: a fake never has to wait.
+func (p *Provider) LastKnownModels(ctx context.Context) ([]routing.ModelInfo, error) {
+	return p.Models(ctx)
+}
+
 // SetStatus changes the status of one model, for limit simulations.
 func (p *Provider) SetStatus(id string, status routing.ModelStatus, resetsAt time.Time) {
 	p.mu.Lock()

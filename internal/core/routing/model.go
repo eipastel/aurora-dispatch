@@ -22,6 +22,9 @@ const (
 	ModelCapped ModelStatus = "capped"
 	// ModelUnavailable means the model cannot run now for another reason.
 	ModelUnavailable ModelStatus = "unavailable"
+	// ModelChecking means the account's usage was never read yet. It exists
+	// only in listings: routing waits for the reading.
+	ModelChecking ModelStatus = "checking"
 )
 
 // DifficultyRange is the easiest and hardest difficulty a model should
