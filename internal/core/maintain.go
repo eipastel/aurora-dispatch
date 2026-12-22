@@ -20,7 +20,8 @@ const (
 	// cancel. It is the default time limit of a worker run, so a live run of
 	// an older version has ended by then.
 	cancelledOrphanAge = time.Hour
-	// abandonedDetail is the error of a task whose server stopped.
+	// abandonedDetail is the error older versions gave a task whose server
+	// stopped, when they still marked it failed.
 	abandonedDetail = "the aurora-dispatch server process that ran this task stopped before finishing it"
 )
 
@@ -31,8 +32,8 @@ type observation struct {
 }
 
 // Maintain runs one maintenance pass over the state shared by every server
-// process (ADR-0020): it fails the tasks of processes that stopped, removes
-// their run directories and purges expired data. Call it periodically.
+// process (ADR-0020): it interrupts the tasks of processes that stopped,
+// removes their run directories and purges expired data. Call it periodically.
 func (e *Engine) Maintain(ctx context.Context) error {
 	e.maintMu.Lock()
 	defer e.maintMu.Unlock()
@@ -116,32 +117,29 @@ func (e *Engine) staleRuns(pending map[string]task.Task, runs []RunInfo, cancell
 	return stale
 }
 
-// abandon removes the run of a stopped process and fails its task, or cancels
-// it when somebody asked to, unless the run is this process's own.
+// abandon removes the run of a stopped process and interrupts its task, or
+// cancels it when somebody asked to, unless the run is this process's own.
 func (e *Engine) abandon(ctx context.Context, id string, cancelled bool) error {
 	if _, ok := e.liveTask(id); ok {
 		return nil
 	}
-	e.removeRun(id)
 	t, err := e.store.Task(ctx, id)
-	if errors.Is(err, task.ErrTaskNotFound) {
+	if errors.Is(err, task.ErrTaskNotFound) || (err == nil && t.State.Final()) {
+		e.removeRun(id)
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if t.State.Final() {
-		return nil
-	}
-	usage, err := e.store.TaskUsage(ctx, id)
+	st, err := e.earlierAttempts(ctx, id)
 	if err != nil {
 		return err
 	}
 	// finalize reads the record again, so a final state is never overwritten.
 	if cancelled {
-		e.finalizeCancelled(ctx, t, &attemptState{usage: usage})
+		e.finalizeCancelled(ctx, t, st)
 		return nil
 	}
-	e.finalizeFailed(ctx, t, &attemptState{usage: usage}, abandonedDetail)
+	e.finalizeInterrupted(ctx, t, st)
 	return nil
 }

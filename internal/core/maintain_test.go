@@ -46,7 +46,7 @@ func stateOf(t *testing.T, store core.Store, id string) task.State {
 	return got.State
 }
 
-func TestMaintainFailsTheTaskOfAStoppedServer(t *testing.T) {
+func TestMaintainInterruptsTheTaskOfAStoppedServer(t *testing.T) {
 	store, base := memory.New(), runsDir(t)
 	// An owner that never beats again stands for a dead process.
 	owner := server(t, store, base, time.Hour)
@@ -64,7 +64,7 @@ func TestMaintainFailsTheTaskOfAStoppedServer(t *testing.T) {
 	}
 	maintain(t, other, 1, 0)
 	got, err := other.Get(context.Background(), tk.ID)
-	if err != nil || got.State != task.StateFailed || !strings.Contains(got.Error, "stopped") {
+	if err != nil || got.State != task.StateInterrupted || !strings.Contains(got.Error, "stopped") {
 		t.Fatalf("task = %s %q %v", got.State, got.Error, err)
 	}
 	if _, err := os.Stat(filepath.Join(base, tk.ID)); !os.IsNotExist(err) {
@@ -124,8 +124,8 @@ func TestMaintainWaitsADayWithoutHeartbeat(t *testing.T) {
 	clock.Advance(25 * time.Hour)
 	maintain(t, e, 1, 0)
 	for _, id := range []string{"t_queued", "t_paused", "t_running"} {
-		if got := stateOf(t, store, id); got != task.StateFailed {
-			t.Errorf("%s = %s, want failed", id, got)
+		if got := stateOf(t, store, id); got != task.StateInterrupted {
+			t.Errorf("%s = %s, want interrupted", id, got)
 		}
 	}
 	if got := stateOf(t, store, "t_done"); got != task.StateCompleted {

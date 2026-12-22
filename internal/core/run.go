@@ -28,24 +28,25 @@ type loopState struct {
 	pauseReason string
 }
 
-// start launches the goroutine that executes a task.
-func (e *Engine) start(t task.Task) {
-	ctx, cancel := context.WithCancel(context.Background())
+// start launches the goroutine that executes a task. A resumed task brings
+// what its earlier attempts left.
+func (e *Engine) start(t task.Task, st *attemptState, ls *loopState) {
+	ctx, cancel := context.WithCancelCause(context.Background())
 	lt := &liveTask{cancel: cancel, resume: make(chan struct{}, 1), done: make(chan struct{})}
 	e.mu.Lock()
 	e.live[t.ID] = lt
 	e.mu.Unlock()
 	go func() {
 		defer close(lt.done)
-		e.execute(ctx, t, lt)
+		e.execute(ctx, t, lt, st, ls)
 	}()
 }
 
 // execute runs the task lifecycle to a final state, cleaning up on every
 // exit path.
-func (e *Engine) execute(ctx context.Context, t task.Task, lt *liveTask) {
+func (e *Engine) execute(ctx context.Context, t task.Task, lt *liveTask, st *attemptState, ls *loopState) {
 	defer e.cleanup(t.ID)
-	e.run(ctx, t, lt)
+	e.run(ctx, t, lt, st, ls)
 }
 
 // cleanup removes the run directory and the live handle of a task.
@@ -58,15 +59,13 @@ func (e *Engine) cleanup(id string) {
 
 // run holds the attempt loop: pick a model, run a worker, handle the
 // outcome, hand off on limits.
-func (e *Engine) run(ctx context.Context, t task.Task, lt *liveTask) {
-	st := &attemptState{}
+func (e *Engine) run(ctx context.Context, t task.Task, lt *liveTask, st *attemptState, ls *loopState) {
 	runDir, err := e.scratch.Prepare(t.ID)
 	if err != nil {
 		e.finalizeFailed(ctx, t, st, err.Error())
 		return
 	}
 	e.beat(t.ID)
-	ls := &loopState{excluded: exclusions{}}
 	for e.step(ctx, lt, &t, st, ls, runDir) {
 	}
 }
@@ -75,7 +74,7 @@ func (e *Engine) run(ctx context.Context, t task.Task, lt *liveTask) {
 // reached a final state or the context ended; final states are stored here.
 func (e *Engine) step(ctx context.Context, lt *liveTask, t *task.Task, st *attemptState, ls *loopState, runDir string) bool {
 	if ctx.Err() != nil {
-		e.finalizeCancelled(ctx, *t, st)
+		e.finalizeStopped(ctx, *t, st)
 		return false
 	}
 	model, err := e.pickModel(ctx, *t, ls.excluded)
@@ -118,7 +117,7 @@ func (e *Engine) step(ctx context.Context, lt *liveTask, t *task.Task, st *attem
 		return false
 	case OutcomeFailed:
 		if ctx.Err() != nil {
-			e.finalizeCancelled(ctx, *t, st)
+			e.finalizeStopped(ctx, *t, st)
 			return false
 		}
 		e.finalizeFailed(ctx, *t, st, outcome.Detail)
@@ -134,7 +133,7 @@ func (e *Engine) resumeFromNoModel(ctx context.Context, lt *liveTask, t *task.Ta
 	e.logger.Info("task waiting for a model", "task", t.ID, "reason", err.Error())
 	cont, updated := e.pauseAndWait(ctx, lt, *t, ls)
 	if !cont {
-		e.finalizeCancelled(ctx, *t, st)
+		e.finalizeStopped(ctx, *t, st)
 		return false
 	}
 	*t = updated
@@ -155,7 +154,7 @@ func (e *Engine) resumeFromLimit(ctx context.Context, lt *liveTask, t *task.Task
 	e.logger.Info("task paused by limit", "task", (*t).ID, "model", model)
 	cont, updated := e.pauseAndWait(ctx, lt, *t, ls)
 	if !cont {
-		e.finalizeCancelled(ctx, *t, st)
+		e.finalizeStopped(ctx, *t, st)
 		return false
 	}
 	*t = updated

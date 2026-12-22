@@ -63,15 +63,15 @@ func finishSoon(t *testing.T, e *core.Engine, id string) task.Task {
 // TestCancelAndShutdownStoreTheFinalState proves the final writes survive
 // the cancellation of the task's own context.
 func TestCancelAndShutdownStoreTheFinalState(t *testing.T) {
-	stops := map[string]func(*core.Engine, string) error{
-		"cancel": func(e *core.Engine, id string) error {
+	stops := map[task.State]func(*core.Engine, string) error{
+		task.StateCancelled: func(e *core.Engine, id string) error {
 			_, err := e.Cancel(context.Background(), id)
 			return err
 		},
-		"shutdown": func(e *core.Engine, _ string) error { return e.Shutdown(context.Background()) },
+		task.StateInterrupted: func(e *core.Engine, _ string) error { return e.Shutdown(context.Background()) },
 	}
-	for name, stop := range stops {
-		t.Run(name, func(t *testing.T) {
+	for want, stop := range stops {
+		t.Run(string(want), func(t *testing.T) {
 			recorder := &historyFake{}
 			cfg, provider := oneModel()
 			e := startEngine(t, cfg, memory.New(), runsDir(t), stoppedRunner{}, provider, core.WithHistory(recorder))
@@ -81,8 +81,8 @@ func TestCancelAndShutdownStoreTheFinalState(t *testing.T) {
 				t.Fatalf("stop: %v", err)
 			}
 			got, err := e.Get(context.Background(), tk.ID)
-			if err != nil || got.State != task.StateCancelled {
-				t.Fatalf("state = %s, %v, want cancelled", got.State, err)
+			if err != nil || got.State != want {
+				t.Fatalf("state = %s, %v, want %s", got.State, err, want)
 			}
 			if _, err := e.Result(context.Background(), tk.ID); err != nil {
 				t.Errorf("result: %v", err)

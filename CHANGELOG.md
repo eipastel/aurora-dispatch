@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Added
+
+- Closing a session no longer loses its running tasks. They become `interrupted`, keep their last checkpoint and partial result, and `resume_task` continues them from any session. Before, they ended as `cancelled` "by the supervisor", or as `failed` when the server was killed.
+
 ### Changed
 
 - `-state-dir` without `-config` uses the `config.json` of that directory, in the server and in every subcommand. Before, the server read and changed the main configuration, and `models` read one file and wrote another.

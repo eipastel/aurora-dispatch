@@ -100,7 +100,7 @@ type resumeTaskIn struct {
 	AllowModelSwitch *bool  `json:"allow_model_switch,omitempty" jsonschema:"Optional new value for the handoff permission."`
 }
 
-// resumeTask continues a task paused by a model limit.
+// resumeTask continues an interrupted task or one paused by a model limit.
 func (s *Server) resumeTask(ctx context.Context, _ *mcp.CallToolRequest, in resumeTaskIn) (*mcp.CallToolResult, taskSummary, error) {
 	t, err := s.engine.Resume(ctx, in.TaskID, in.Model, in.AllowModelSwitch)
 	if err != nil {

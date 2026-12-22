@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -115,6 +116,21 @@ func (s *Store) CancelRequests(ctx context.Context) (map[string]bool, error) {
 		return nil
 	}, `SELECT task_id FROM cancel_requests WHERE task_id NOT IN (`+finalTasks+`)`, finalStates...)
 	return requested, err
+}
+
+// ReplaceTask stores t only while the stored state is still from.
+func (s *Store) ReplaceTask(ctx context.Context, t task.Task, from task.State) (bool, error) {
+	data, err := json.Marshal(t)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: encode task: %w", err)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET state = ?, data = ?, updated_at = ? WHERE id = ? AND state = ?`,
+		string(t.State), string(data), t.UpdatedAt.UTC().Format(time.RFC3339Nano), t.ID, string(from))
+	if err != nil {
+		return false, fmt.Errorf("sqlite: replace task: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 // TrackRecords counts the tasks that completed and failed since a time.

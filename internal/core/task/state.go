@@ -20,18 +20,23 @@ const (
 	StateFailed State = "failed"
 	// StateCancelled means the task was stopped by the supervisor.
 	StateCancelled State = "cancelled"
+	// StateInterrupted means the server process that ran the task stopped.
+	// Nobody works on the task, but it can be resumed from its checkpoint.
+	StateInterrupted State = "interrupted"
 )
 
 // transitions lists the legal moves of the lifecycle.
 var transitions = map[State][]State{
-	StateQueued:        {StateRunning, StateFailed, StateCancelled},
-	StateRunning:       {StatePausedByLimit, StateCompleted, StateFailed, StateCancelled},
-	StatePausedByLimit: {StateRunning, StateFailed, StateCancelled},
+	StateQueued:        {StateRunning, StateFailed, StateCancelled, StateInterrupted},
+	StateRunning:       {StatePausedByLimit, StateCompleted, StateFailed, StateCancelled, StateInterrupted},
+	StatePausedByLimit: {StateRunning, StateFailed, StateCancelled, StateInterrupted},
+	StateInterrupted:   {StateQueued},
 }
 
-// Final reports whether the state ends the task.
+// Final reports whether the work on the task ended. Only an interrupted task
+// can start again, when somebody resumes it.
 func (s State) Final() bool {
-	return s == StateCompleted || s == StateFailed || s == StateCancelled
+	return s == StateCompleted || s == StateFailed || s == StateCancelled || s == StateInterrupted
 }
 
 // CanTransition reports whether moving from s to to is legal.
@@ -51,7 +56,7 @@ func (s State) CanTransition(to State) bool {
 func (s State) Valid() bool {
 	switch s {
 	case StateQueued, StateRunning, StatePausedByLimit,
-		StateCompleted, StateFailed, StateCancelled:
+		StateCompleted, StateFailed, StateCancelled, StateInterrupted:
 		return true
 	}
 	return false
