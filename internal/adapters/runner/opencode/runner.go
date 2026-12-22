@@ -27,6 +27,7 @@ type Runner struct {
 	installs *workspaceInstalls
 	maxSteps int
 	timeout  time.Duration
+	stall    time.Duration
 	creds    Credentials
 	// backups is nil when no state directory was configured.
 	backups *configbackup.Store
@@ -43,6 +44,9 @@ type Config struct {
 	// Timeout caps the wall-clock time of one run; zero means
 	// DefaultTimeout.
 	Timeout time.Duration
+	// StallTimeout stops a run that prints nothing for that long; zero
+	// disables it.
+	StallTimeout time.Duration
 	// Credentials rotates provider keys across runs; nil means every run
 	// uses the harness's own stored logins.
 	Credentials Credentials
@@ -77,7 +81,7 @@ func New(cfg Config, logger *slog.Logger) *Runner {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = DefaultTimeout
 	}
-	r := &Runner{bin: cfg.Binary, agent: cfg.Agent, logger: logger, installs: newWorkspaceInstalls(), maxSteps: cfg.MaxSteps, timeout: cfg.Timeout, creds: cfg.Credentials}
+	r := &Runner{bin: cfg.Binary, agent: cfg.Agent, logger: logger, installs: newWorkspaceInstalls(), maxSteps: cfg.MaxSteps, timeout: cfg.Timeout, stall: cfg.StallTimeout, creds: cfg.Credentials}
 	if cfg.StateDir != "" {
 		r.backups = configbackup.New(cfg.StateDir, logger)
 	}
@@ -98,6 +102,8 @@ type runResult struct {
 	stream     *stream
 	stderrTail string
 	waitErr    error
+	// stall is the detail of a run stopped for printing nothing, or "".
+	stall string
 }
 
 // Run performs one worker execution: it installs the per-run harness config
@@ -125,12 +131,17 @@ func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (out core.Outcom
 	limit := cmp.Or(spec.TimeLimit, r.timeout)
 	runCtx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	result := r.execute(runCtx, spec, lease)
+	watchCtx, watchdog := proc.Watch(runCtx, r.stall)
+	defer watchdog.Stop()
+	result := r.execute(watchCtx, spec, lease, watchdog)
 	outcome := result.stream.outcome()
 	outcome.Duration = time.Since(started)
 	if ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 		outcome.Status, outcome.Detail = core.OutcomeTimedOut, fmt.Sprintf("worker stopped: time limit of %s reached", limit)
 		return outcome, nil
+	}
+	if watchdog.Stalled() {
+		result.stall = watchdog.Detail()
 	}
 	final, err := r.classify(ctx, spec, outcome, result)
 	r.markKeyLimit(lease, &final)
@@ -139,7 +150,7 @@ func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (out core.Outcom
 
 // execute runs the command with the prompt on stdin and pumps the event
 // stream until the process ends.
-func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, lease Lease) runResult {
+func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, lease Lease, watchdog *proc.Watchdog) runResult {
 	cmd := r.command(ctx, spec, lease)
 	var stderr tailBuffer
 	cmd.Stderr = &stderr
@@ -148,7 +159,7 @@ func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, lease Lease)
 		r.logger.Warn("opencode event line too long; skipped", "task", spec.TaskID, "bytes", size)
 	}
 	waitErr := proc.Run(cmd, spec.Prompt, func(r io.Reader) error {
-		s.reader = r
+		s.reader = watchdog.Reader(r)
 		return s.pump()
 	})
 	return runResult{stream: s, stderrTail: stderr.String(), waitErr: waitErr}
@@ -166,6 +177,11 @@ func (r *Runner) classify(ctx context.Context, spec core.RunnerSpec, outcome cor
 	case outcome.LimitSeen:
 		outcome.Status = core.OutcomeLimitHit
 		outcome.Detail = truncate(firstNonEmpty(outcome.Detail, result.stderrTail), 2000)
+		return outcome, nil
+	case result.stall != "":
+		r.logger.Info("opencode run stalled", "task", spec.TaskID, "detail", result.stall)
+		outcome = failed(outcome, result.stall)
+		outcome.Stalled = true
 		return outcome, nil
 	default:
 		return r.failedOutcome(spec, outcome, result)

@@ -16,10 +16,12 @@ queued, paused_by_limit -> failed, cancelled, interrupted
 ```
 
 - `paused_by_limit`: the current model hit its limit. If the model was not forced, or `allow_model_switch` is true, the router picks another model and the task goes back to `running` through a handoff. Otherwise it waits here until the quota resets or the supervisor calls `resume_task`. A model that hit its limit is tried again by the same task when its cooldown ends (5 minutes when none is configured) or when its provider reports quota again.
-- `interrupted`: the server process that ran the task stopped, usually because its agent session was closed, or the worker reached its time limit ([ADR-0027](adr/0027-time-limit-interrupts.md)); `error` says which. Nobody works on the task, and `resume_task` continues it from its last checkpoint, in any session ([ADR-0024](adr/0024-resume-interrupted-tasks.md)). When the process was killed, another server marks the task about two minutes later.
+- `interrupted`: the server process that ran the task stopped, usually because its agent session was closed, the worker reached its time limit ([ADR-0027](adr/0027-time-limit-interrupts.md)), or it stalled with no model left to take over ([ADR-0029](adr/0029-stalled-workers.md)); `error` says which. Nobody works on the task, and `resume_task` continues it from its last checkpoint, in any session ([ADR-0024](adr/0024-resume-interrupted-tasks.md)). When the process was killed, another server marks the task about two minutes later.
 - `completed`, `failed` and `cancelled` are final. `wait_tasks` and `get_result` treat `interrupted` as finished too: its result holds what is known of the work so far.
 
 A run that fails because of the provider or the connection (a 5xx answer, a dropped connection, a blocked response) does not fail the task at once ([ADR-0028](adr/0028-retry-provider-failures.md)). The same model runs again after 10 seconds; a second such failure in a row hands the task off to another model, when the routing rules allow one, and `handoffs` records the error. The task fails after 4 such attempts, or as soon as no model can take it (a forced model that may not switch: after its second failure), with the provider's message and the number of attempts in `error`.
+
+A worker that prints nothing for `opencode.stall_timeout_seconds` (default 1200, 0 disables) is stopped ([ADR-0029](adr/0029-stalled-workers.md)). Its model is not tried again for this task, and another takes over at once, with the stall in `handoffs`. When no model can take it, or at 4 failed attempts (stalls and provider failures together), the task becomes `interrupted`; `resume_task` continues it, also on another `model`.
 
 ## Tools
 

@@ -73,6 +73,10 @@ type Outcome struct {
 	// the connection, not the task, so another attempt may work. Only set
 	// with OutcomeFailed.
 	Transient bool
+	// Stalled says that the runner stopped the worker because it printed
+	// nothing for too long. Only set with OutcomeFailed, and never together
+	// with Transient.
+	Stalled bool
 	// Notes are what the runner itself has to tell the supervisor, whatever
 	// the outcome.
 	Notes []string

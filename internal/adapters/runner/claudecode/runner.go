@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -36,6 +37,9 @@ type Config struct {
 	Accounts map[string]string
 	// Timeout caps one run, default DefaultTimeout.
 	Timeout time.Duration
+	// StallTimeout stops a run that prints nothing for that long; zero
+	// disables it.
+	StallTimeout time.Duration
 	// Observer receives the account usage reported during a run.
 	Observer UsageObserver
 }
@@ -103,7 +107,9 @@ func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (core.Outcome, e
 	runCtx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	s := newStream(provider, spec.Workspace, r.cfg.Observer, cancel)
-	stderr, waitErr := r.execute(runCtx, spec, s)
+	watchCtx, watchdog := proc.Watch(runCtx, r.cfg.StallTimeout)
+	defer watchdog.Stop()
+	stderr, waitErr := r.execute(watchCtx, spec, s, watchdog)
 	outcome := s.outcome(spec.Model)
 	outcome.Duration = time.Since(started)
 
@@ -114,6 +120,8 @@ func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (core.Outcome, e
 		// The stream already named the limit or the cap.
 	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
 		outcome.Status, outcome.Detail = core.OutcomeTimedOut, fmt.Sprintf("worker stopped: time limit of %s reached", limit)
+	case waitErr != nil && watchdog.Stalled():
+		outcome.Status, outcome.Detail, outcome.Stalled = core.OutcomeFailed, watchdog.Detail(), true
 	case waitErr != nil && outcome.Status == core.OutcomeCompleted:
 		outcome.Status = core.OutcomeFailed
 		outcome.Detail = firstNonEmpty(stderr, waitErr.Error())
@@ -125,7 +133,7 @@ func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (core.Outcome, e
 		outcome.Detail = "claude exited without a result"
 	}
 	// A worker that reported success is not run again, however it exited.
-	if outcome.Status == core.OutcomeFailed && ctx.Err() == nil && (s.isError || s.summary == "") {
+	if outcome.Status == core.OutcomeFailed && ctx.Err() == nil && !outcome.Stalled && (s.isError || s.summary == "") {
 		outcome.Transient = isTransient(outcome.Detail)
 	}
 	r.logger.Info("claude worker finished", "task", spec.TaskID, "provider", provider, "status", outcome.Status)
@@ -146,7 +154,7 @@ func isTransient(text string) bool {
 }
 
 // execute runs the command with the prompt on stdin and pumps its events.
-func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, s *stream) (stderrTail string, err error) {
+func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, s *stream, watchdog *proc.Watchdog) (stderrTail string, err error) {
 	// In a file, because the claude.cmd that npm installs on Windows cuts the
 	// command line at the first line break, losing the later flags too.
 	promptFile := filepath.Join(spec.RunDir, "system-prompt.md")
@@ -159,7 +167,9 @@ func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, s *stream) (
 	s.skipped = func(size int) {
 		r.logger.Warn("claude event line too long; skipped", "task", spec.TaskID, "bytes", size)
 	}
-	err = proc.Run(cmd, spec.Prompt, s.pump)
+	err = proc.Run(cmd, spec.Prompt, func(out io.Reader) error {
+		return s.pump(watchdog.Reader(out))
+	})
 	return errBuf.String(), err
 }
 

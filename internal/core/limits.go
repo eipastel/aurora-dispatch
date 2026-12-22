@@ -20,6 +20,9 @@ type exclusion struct {
 	// seenLimited records that the model was reported unable to run, so a
 	// later available report means its quota is back.
 	seenLimited bool
+	// stalled keeps the model out for the rest of the task: every retry of a
+	// hung worker costs the whole stall timeout.
+	stalled bool
 }
 
 // exclusions are the models one task is avoiding, by id.
@@ -35,6 +38,7 @@ func (x exclusions) refresh(models []routing.ModelInfo, now time.Time) {
 	for id, ex := range x {
 		available := status[id] == routing.ModelAvailable
 		switch {
+		case ex.stalled:
 		case !now.Before(ex.until), available && ex.seenLimited:
 			delete(x, id)
 		case !available:
