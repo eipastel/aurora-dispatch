@@ -18,6 +18,9 @@ const (
 	DefaultLogMaxBackups = 3
 	// DefaultHistoryRetentionDays keeps three months of task history.
 	DefaultHistoryRetentionDays = 90
+	// DefaultStallTimeoutSeconds is deliberately long, so that a slow build
+	// is not mistaken for a hung worker.
+	DefaultStallTimeoutSeconds = 1200
 )
 
 // Retention returns the retention duration for result bundles.
@@ -54,6 +57,15 @@ func (f File) HistoryRetention() int {
 		days = *f.HistoryRetentionDays
 	}
 	return days
+}
+
+// StallTimeout returns how long a worker may print nothing, zero for ever.
+func (f File) StallTimeout() time.Duration {
+	seconds := DefaultStallTimeoutSeconds
+	if f.OpenCode.StallTimeoutSeconds != nil {
+		seconds = *f.OpenCode.StallTimeoutSeconds
+	}
+	return time.Duration(seconds) * time.Second
 }
 
 // AccountLimitCooldown is how long a provider rests after its account hit

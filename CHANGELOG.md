@@ -11,6 +11,7 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 - `submit_task` and `setup_status` say in `update_notice` when the session still runs an older server than the one installed, so the agent can ask you to open a new session. It works for updates made after this version.
 - `submit_task` takes `time_limit_seconds`, up to 24 hours, for tasks that need more or less than the default hour.
+- A worker that prints nothing for 20 minutes (`opencode.stall_timeout_seconds`) is stopped and another model takes over; when none can, the task becomes `interrupted`.
 
 ### Changed
 

@@ -114,6 +114,11 @@ type OpenCodeFile struct {
 	// 3600. It applies to the workers of claude accounts too, and a task may
 	// set its own limit.
 	TaskTimeoutSeconds int `json:"task_timeout_seconds,omitempty"`
+	// StallTimeoutSeconds stops a worker run that prints nothing for that
+	// long, default 1200; 0 disables it. It applies to the workers of claude
+	// accounts too. A harness reports a command only when it ends, so a long
+	// build is silent.
+	StallTimeoutSeconds *int `json:"stall_timeout_seconds,omitempty"`
 }
 
 // FakeFile scripts the fake runner.

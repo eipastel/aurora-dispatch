@@ -15,6 +15,9 @@ func (f File) Validate() error {
 	default:
 		return fmt.Errorf("platform: unknown runner %q", f.Runner)
 	}
+	if s := f.OpenCode.StallTimeoutSeconds; s != nil && *s < 0 {
+		return fmt.Errorf("platform: opencode.stall_timeout_seconds must not be negative, got %d", *s)
+	}
 	for provider, a := range f.Accounts {
 		if err := a.validate(provider); err != nil {
 			return err

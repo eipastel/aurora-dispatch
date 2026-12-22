@@ -77,8 +77,9 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 	}
 	provider := static.NewWithRestriction(l.restriction)
 	claude := claudecode.New(claudecode.Config{
-		Observer: guardObserver{guard: l.guard},
-		Timeout:  time.Duration(cfg.OpenCode.TaskTimeoutSeconds) * time.Second,
+		Observer:     guardObserver{guard: l.guard},
+		Timeout:      time.Duration(cfg.OpenCode.TaskTimeoutSeconds) * time.Second,
+		StallTimeout: cfg.StallTimeout(),
 	}, logger)
 	general, restore := buildRunner(cfg, layout, l.pool, logger)
 	runner := routingRunner{claude: claude, general: general}
@@ -167,12 +168,13 @@ func buildRunner(cfg platform.File, layout platform.Layout, pool *credentials.Po
 		return fakeFromConfig(cfg), func(context.Context) error { return nil }
 	}
 	runner := opencode.New(opencode.Config{
-		Binary:      cfg.OpenCode.Binary,
-		Agent:       cfg.OpenCode.Agent,
-		MaxSteps:    cfg.OpenCode.MaxSteps,
-		Timeout:     time.Duration(cfg.OpenCode.TaskTimeoutSeconds) * time.Second,
-		Credentials: poolCredentials{pool: pool},
-		StateDir:    layout.HarnessDir(),
+		Binary:       cfg.OpenCode.Binary,
+		Agent:        cfg.OpenCode.Agent,
+		MaxSteps:     cfg.OpenCode.MaxSteps,
+		Timeout:      time.Duration(cfg.OpenCode.TaskTimeoutSeconds) * time.Second,
+		StallTimeout: cfg.StallTimeout(),
+		Credentials:  poolCredentials{pool: pool},
+		StateDir:     layout.HarnessDir(),
 	}, logger)
 	return runner, runner.RestoreAbandoned
 }
