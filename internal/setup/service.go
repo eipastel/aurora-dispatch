@@ -95,7 +95,7 @@ func (s *Service) Apply(cfg platform.File) {
 	models := make([]core.ModelConfig, 0, len(cfg.Models))
 	declared := make([]static.Declared, 0, len(cfg.Models))
 	for _, m := range cfg.Models {
-		models = append(models, core.ModelConfig{ID: m.ID, Min: m.Min, Max: m.Max, MaxConcurrent: m.MaxConcurrent})
+		models = append(models, core.ModelConfig{ID: m.ID, Min: m.Min, Max: m.Max, MaxConcurrent: m.MaxConcurrent, Manual: m.Manual})
 		declared = append(declared, static.Declared{ID: m.ID, Status: routing.ModelStatus(m.Status)})
 	}
 	s.deps.Engine.SetModels(models)

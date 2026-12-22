@@ -16,7 +16,7 @@ type submitTaskIn struct {
 	Workspace        string   `json:"workspace" jsonschema:"Absolute path of an existing directory."`
 	Output           []string `json:"output,omitempty" jsonschema:"Any of code, docs, explanation, analysis, review, research."`
 	DifficultyHint   string   `json:"difficulty_hint,omitempty" jsonschema:"How hard the task is: trivial, easy, medium, hard or critical. Always set it: you know the task, and it decides which model runs it."`
-	Model            string   `json:"model,omitempty" jsonschema:"Forced model, provider/model."`
+	Model            string   `json:"model,omitempty" jsonschema:"Forced model, provider/model. Force a manual model only when the user asked for it."`
 	AllowModelSwitch *bool    `json:"allow_model_switch,omitempty" jsonschema:"Allow a handoff when the model hits its limit. Default true unless model is set."`
 	ProtectedPaths   []string `json:"protected_paths,omitempty" jsonschema:"Globs relative to the workspace that must not be modified."`
 	Deliverables     []string `json:"deliverables,omitempty" jsonschema:"Paths relative to the workspace where the real product of the task must be written. Never for a summary or report of what was done."`

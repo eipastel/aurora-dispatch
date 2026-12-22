@@ -119,6 +119,8 @@ Providers bill differently: pay per token, a monthly credit plan, or a flat subs
 aurora-dispatch models available                       # what the harness can reach
 aurora-dispatch models add openrouter/z-ai/glm-5.3-flash \
     --min trivial --max critical                     # add a model
+aurora-dispatch models add openrouter/z-ai/glm-5.3 \
+    --min trivial --max critical --manual            # used only when forced
 aurora-dispatch models list                            # the configured catalog
 aurora-dispatch models test openrouter/z-ai/glm-5.3-flash   # a trivial real prompt
 aurora-dispatch models remove openrouter/z-ai/glm-5.3-flash
@@ -151,7 +153,7 @@ aurora-dispatch history --last 20                      # the finished tasks
 }
 ```
 
-- `models` is the router's catalog in preference order: the first model whose difficulty range covers the estimate wins. `max_concurrent` optionally bounds how many tasks run at once on that model (0 = unlimited); the bound is per model, not shared by the provider's other models, and it counts the tasks of every open session. A model that failed most of its recent tasks of the same difficulty is used only when no other covers it.
+- `models` is the router's catalog in preference order: the first model whose difficulty range covers the estimate wins. `max_concurrent` optionally bounds how many tasks run at once on that model (0 = unlimited); the bound is per model, not shared by the provider's other models, and it counts the tasks of every open session. `manual` (default false) keeps a model out of automatic routing: it runs only the tasks that force it with `model`. A model that failed most of its recent tasks of the same difficulty is used only when no other covers it.
 - `runner: "fake"` replaces the harness with a scripted fake; `fake.steps` scripts it (see [examples/](examples/README.md)).
 - `opencode.max_steps` (default 150) and `opencode.task_timeout_seconds` (default 3600) cap one worker run so a runaway task cannot burn quota. The timeout also covers workers of `claude` accounts, a task can set its own with `time_limit_seconds`, and a task stopped by it can be resumed. `opencode.stall_timeout_seconds` (default 1200, 0 disables) stops a worker that prints nothing for that long, `claude` accounts included, and another model takes over; a command is only reported when it ends, so keep it above your longest build. Worker tool output is also truncated (400 lines or 20 KB) and the worker is told to read narrowly, because every token in the context is paid again on each step.
 - Logins (`opencode auth login`, Claude Code, Codex) stay in each CLI's own store, which aurora-dispatch never opens. API keys you list under `credentials` are read into memory and passed to the worker through its environment; they are never written to the configuration or the logs.

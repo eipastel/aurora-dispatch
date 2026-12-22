@@ -19,6 +19,7 @@ type modelOut struct {
 	QuotaUnit       string       `json:"quota_unit,omitempty"`
 	ResetsAt        string       `json:"resets_at,omitempty"`
 	DifficultyRange difficultyRg `json:"difficulty_range"`
+	Manual          bool         `json:"manual,omitempty"`
 	RunningTasks    int          `json:"running_tasks"`
 	RecentCompleted int          `json:"recent_completed"`
 	RecentFailed    int          `json:"recent_failed"`
@@ -55,6 +56,7 @@ func toModelOut(m routing.ModelInfo) modelOut {
 		Status:       string(m.Status),
 		Quota:        m.Quota,
 		QuotaUnit:    m.QuotaUnit,
+		Manual:       m.Manual,
 		RunningTasks: m.RunningTasks,
 		DifficultyRange: difficultyRg{
 			Min: m.DifficultyRange.Min,

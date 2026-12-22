@@ -116,6 +116,7 @@ type statusModel struct {
 	Status string `json:"status"`
 	Min    string `json:"min"`
 	Max    string `json:"max"`
+	Manual bool   `json:"manual,omitempty"`
 }
 
 type statusKeys struct {
@@ -144,7 +145,7 @@ func (s *Server) setupStatus(ctx context.Context, _ *mcp.CallToolRequest, _ empt
 	}
 	out := setupStatusOut{ConfigPath: st.ConfigPath, UpdateNotice: s.updateNotice(ctx), Models: []statusModel{}, Credentials: []statusKeys{}, Accounts: []statusAccount{}}
 	for _, m := range st.Models {
-		out.Models = append(out.Models, statusModel{ID: m.ID, Status: m.Status, Min: m.Min, Max: m.Max})
+		out.Models = append(out.Models, statusModel{ID: m.ID, Status: m.Status, Min: m.Min, Max: m.Max, Manual: m.Manual})
 	}
 	for _, c := range st.Credentials {
 		out.Credentials = append(out.Credentials, statusKeys{Provider: c.Provider, Env: c.Env, Keys: c.Keys, Resting: c.Resting})
@@ -195,12 +196,13 @@ type addModelIn struct {
 	Min           string `json:"min" jsonschema:"Easiest difficulty routed to it: trivial, easy, medium, hard or critical."`
 	Max           string `json:"max" jsonschema:"Hardest difficulty routed to it."`
 	MaxConcurrent int    `json:"max_concurrent,omitempty" jsonschema:"How many tasks may run at once on this model; 0 or omitted means unlimited."`
+	Manual        bool   `json:"manual,omitempty" jsonschema:"Never pick this model automatically: it runs only the tasks that force it with model."`
 	Position      *int   `json:"position,omitempty" jsonschema:"0-based place in the preference order; omit to append at the end."`
 }
 
 // addModel adds a model.
 func (s *Server) addModel(ctx context.Context, _ *mcp.CallToolRequest, in addModelIn) (*mcp.CallToolResult, setupOut, error) {
-	if err := s.setup.AddModel(ctx, setup.ModelInput{ID: in.ID, Min: in.Min, Max: in.Max, MaxConcurrent: in.MaxConcurrent, Position: in.Position}); err != nil {
+	if err := s.setup.AddModel(ctx, setup.ModelInput{ID: in.ID, Min: in.Min, Max: in.Max, MaxConcurrent: in.MaxConcurrent, Manual: in.Manual, Position: in.Position}); err != nil {
 		return failErr[setupOut](err)
 	}
 	return done("added " + in.ID)

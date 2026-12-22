@@ -50,6 +50,9 @@ type ModelInfo struct {
 	ResetsAt time.Time
 	// DifficultyRange is the range the router sends to this model.
 	DifficultyRange DifficultyRange
+	// Manual keeps the model out of automatic routing: it runs only the
+	// tasks that force it.
+	Manual bool
 	// RunningTasks is how many tasks use the model right now or wait for it,
 	// in every server process.
 	RunningTasks int

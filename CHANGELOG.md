@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Added
+
+- A model can be `manual` (`add_model`, or `models add --manual`): the router never picks it, not even when every other model is at its limit, and it runs only the tasks that force it with `model`.
+
 ## [0.1.7] - 2026-12-22
 
 Only the install scripts changed; the server works the same. If tasks fail because opencode is missing, run the install command again.

@@ -97,6 +97,9 @@ type ModelFile struct {
 	Max string `json:"max"`
 	// MaxConcurrent bounds the queue of the model; 0 means unlimited.
 	MaxConcurrent int `json:"max_concurrent,omitempty"`
+	// Manual keeps the model out of automatic routing: it runs only the
+	// tasks that force it.
+	Manual bool `json:"manual,omitempty"`
 	// Status optionally marks the model limited or unavailable, for
 	// operators pausing a model. Default available.
 	Status string `json:"status,omitempty"`

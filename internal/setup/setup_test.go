@@ -73,6 +73,20 @@ func ids(e *fakeEngine) string {
 	return strings.Join(out, ",")
 }
 
+func TestAddManualModel(t *testing.T) {
+	h := newHarness(t)
+	if err := h.svc.AddModel(context.Background(), ModelInput{ID: "paid/c", Min: "trivial", Max: "critical", Manual: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.engine.models) != 1 || !h.engine.models[0].Manual {
+		t.Errorf("engine models = %+v, want paid/c manual", h.engine.models)
+	}
+	saved, err := platform.Load(h.path)
+	if err != nil || len(saved.Models) != 1 || !saved.Models[0].Manual {
+		t.Errorf("saved models = %+v, err=%v; want paid/c manual", saved.Models, err)
+	}
+}
+
 func TestAddModelOrdersAndPersists(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()

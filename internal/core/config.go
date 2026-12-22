@@ -14,6 +14,9 @@ type ModelConfig struct {
 	// MaxConcurrent bounds how many workers may run on this model at
 	// once; 0 means unlimited.
 	MaxConcurrent int
+	// Manual keeps the model out of automatic routing: it runs only the
+	// tasks that force it.
+	Manual bool
 }
 
 // Config carries everything the engine needs, injected by the composition
