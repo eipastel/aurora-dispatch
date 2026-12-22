@@ -7,6 +7,18 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Changed
+
+- `-state-dir` without `-config` uses the `config.json` of that directory, in the server and in every subcommand. Before, the server read and changed the main configuration, and `models` read one file and wrote another.
+
+### Fixed
+
+- Changing the configuration from several calls or sessions at once, for example adding three models in parallel, no longer loses changes.
+- An error that waiting cannot solve, such as a context that is too long, fails the task instead of being taken for a usage limit and tried again forever.
+- A task below every model's difficulty range goes to the nearest model, not to the strongest one.
+- An `opencode.json` edited while a task runs in its workspace is saved, and the task's summary says where.
+- Workers on a Claude Code installed with npm on Windows get all their instructions and flags.
+
 ## [0.1.3] - 2026-12-21
 
 After updating, open new agent sessions: a session that still runs an older server does not share its limits or obey cancel requests. `list_tasks` now returns only the newest 20 tasks unless `limit` is given.

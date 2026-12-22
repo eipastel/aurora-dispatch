@@ -141,6 +141,32 @@ func (m *manifest) install() error {
 	return nil
 }
 
+// saveEdited copies to dir every file that holds neither the replacement nor
+// the original, because the originals are about to overwrite it. It returns
+// dir, or "" when no file was edited.
+func (m *manifest) saveEdited(dir string) (string, error) {
+	saved := ""
+	for _, e := range m.Files {
+		now, err := read(filepath.Join(m.Workspace, filepath.FromSlash(e.Path)))
+		if err != nil {
+			return "", err
+		}
+		if !now.Exists || now.equals(e.Installed) || now.equals(e.Original) {
+			continue
+		}
+		target := filepath.Join(dir, filepath.FromSlash(e.Path))
+		// It may hold keys: only the owner may read it.
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+			return "", fmt.Errorf("configbackup: save edited file: %w", err)
+		}
+		if err := writeSynced(target, now.Data); err != nil {
+			return "", fmt.Errorf("configbackup: save edited file: %w", err)
+		}
+		saved = dir
+	}
+	return saved, nil
+}
+
 // restore puts the originals back. When guarded, a file that holds neither
 // the replacement nor the original was edited: it is left and reported.
 func (m *manifest) restore(guarded bool) (edited bool, err error) {

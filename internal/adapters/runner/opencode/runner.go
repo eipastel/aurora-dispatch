@@ -102,13 +102,17 @@ type runResult struct {
 // Run performs one worker execution: it installs the per-run harness config
 // in the workspace, starts opencode, streams its structured output and
 // classifies the outcome.
-func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (core.Outcome, error) {
+func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (out core.Outcome, err error) {
 	started := time.Now()
 	harness, err := newHarness(r, spec)
 	if err != nil {
 		return core.Outcome{Status: core.OutcomeFailed, Detail: err.Error()}, nil
 	}
-	defer harness.restore()
+	defer func() {
+		if note := harness.restore(); note != "" {
+			out.Notes = append(out.Notes, note)
+		}
+	}()
 
 	var lease Lease
 	if r.creds != nil {

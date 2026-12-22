@@ -86,7 +86,7 @@ func (e *Engine) finalize(ctx context.Context, t task.Task, final task.State, st
 // bundle assembles the result bundle from what the worker reported.
 func (e *Engine) bundle(t task.Task, final task.State, st *attemptState, outcome Outcome) task.ResultBundle {
 	return task.ResultBundle{
-		Summary:      summaryFor(final, outcome, st.files),
+		Summary:      strings.Join(append([]string{summaryFor(final, outcome, st.files)}, st.notes...), "\n\n"),
 		FilesChanged: st.files,
 		Diff:         strings.Join(st.diffs, "\n"),
 		Documents:    outcome.Documents,

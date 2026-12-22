@@ -145,30 +145,38 @@ func (in *install) undo() {
 }
 
 // restore releases the hold; the last release removes the configuration and
-// puts every original file back.
-func (h *harness) restore() {
+// puts every original file back. It returns a note for the task's summary
+// when that replaced an edited file.
+func (h *harness) restore() (note string) {
 	if h.hold != nil {
 		// The task may be cancelled already; the files still go back.
 		ctx, cancel := context.WithTimeout(context.Background(), backupWait)
 		defer cancel()
-		if err := h.hold.Release(ctx); err != nil {
+		saved, err := h.hold.Release(ctx)
+		if err != nil {
 			h.logger.Error("restore workspace config; backup kept", "error", err)
 		}
-		return
+		if saved == "" {
+			return ""
+		}
+		h.logger.Warn("workspace config edited during the run; edited version saved", "saved", saved)
+		return "Note: the workspace's opencode configuration was edited while the task ran. " +
+			"aurora-dispatch replaces that file during a run, so the original was put back and the edited version saved in " + saved + "."
 	}
 	w := h.installs
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	in, ok := w.by[h.workspace]
 	if !ok {
-		return
+		return ""
 	}
 	in.refs--
 	if in.refs > 0 {
-		return
+		return ""
 	}
 	in.undo()
 	delete(w.by, h.workspace)
+	return ""
 }
 
 // Output truncation thresholds (opencode defaults are 2000 lines and 50 KB).

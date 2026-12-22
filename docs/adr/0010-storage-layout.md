@@ -10,6 +10,10 @@ versioned and safely migratable.
 
 ## Decision
 
+`-config` selects the configuration file; without it, it is `config.json` in the
+state directory, given by `-state-dir` or the default. Changes to it take
+turns through `.config.json.lock` beside it.
+
 Layout of one state directory (default `~/.aurora-dispatch/`):
 
 ```text

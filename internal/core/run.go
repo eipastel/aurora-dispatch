@@ -12,6 +12,7 @@ import (
 type attemptState struct {
 	files []task.FileChange
 	diffs []string
+	notes []string
 	usage []task.Usage
 }
 
@@ -87,6 +88,7 @@ func (e *Engine) step(ctx context.Context, lt *liveTask, t *task.Task, st *attem
 		e.recordUsage(ctx, (*t).ID, outcome)
 		st.usage = append(st.usage, outcome.Usage)
 	}
+	st.notes = append(st.notes, outcome.Notes...)
 	st.files = mergeChanges(st.files, outcome.FilesChanged)
 	if outcome.Diff != "" {
 		st.diffs = append(st.diffs, outcome.Diff)
