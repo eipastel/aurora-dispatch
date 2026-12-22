@@ -112,6 +112,7 @@ func (c *catalog) describe(live map[string]routing.ModelInfo, shared sharedView)
 			ID:              cfgModel.ID,
 			Status:          routing.ModelAvailable,
 			DifficultyRange: routing.DifficultyRange{Min: cfgModel.Min, Max: cfgModel.Max},
+			Manual:          cfgModel.Manual,
 			RunningTasks:    shared.queued[cfgModel.ID],
 			TrackRecords:    shared.records[cfgModel.ID],
 		}

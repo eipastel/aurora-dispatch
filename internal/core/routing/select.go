@@ -26,7 +26,8 @@ var (
 // models that mostly failed tasks this hard lately come last), then the
 // model whose range is nearest: the strongest when the task is above every
 // range, the easiest when it is below every range. Models in excluded are skipped, so handoffs
-// never retry a model that just hit its limit.
+// never retry a model that just hit its limit. Manual models are never
+// picked unless forced.
 func Select(models []ModelInfo, difficulty task.Difficulty, forced string, excluded map[string]bool) (ModelInfo, error) {
 	if forced != "" {
 		for _, m := range models {
@@ -50,11 +51,11 @@ func Select(models []ModelInfo, difficulty task.Difficulty, forced string, exclu
 	return nearest(candidates, estRank), nil
 }
 
-// usable filters out disabled models and excluded ids.
+// usable filters out manual and disabled models and excluded ids.
 func usable(models []ModelInfo, excluded map[string]bool) []ModelInfo {
 	var out []ModelInfo
 	for _, m := range models {
-		if excluded[m.ID] {
+		if m.Manual || excluded[m.ID] {
 			continue
 		}
 		if m.Status == ModelLimited || m.Status == ModelUnavailable || m.Status == ModelCapped || m.Status == ModelChecking {

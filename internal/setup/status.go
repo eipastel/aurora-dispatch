@@ -15,6 +15,8 @@ type ModelStatus struct {
 	Status string
 	// Min and Max are the difficulty bounds.
 	Min, Max string
+	// Manual tells that the model runs only the tasks that force it.
+	Manual bool
 }
 
 // CredentialStatus is the key pool of one provider.
@@ -67,7 +69,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		return Status{}, err
 	}
 	for _, m := range models {
-		out.Models = append(out.Models, ModelStatus{ID: m.ID, Status: string(m.Status), Min: m.DifficultyRange.Min, Max: m.DifficultyRange.Max})
+		out.Models = append(out.Models, ModelStatus{ID: m.ID, Status: string(m.Status), Min: m.DifficultyRange.Min, Max: m.DifficultyRange.Max, Manual: m.Manual})
 	}
 	for _, provider := range sortedKeys(cfg.Credentials) {
 		keys, resting := s.deps.Pool.Stats(provider)

@@ -35,7 +35,7 @@ Creates a task and returns immediately. With no models configured the tool fails
 | `workspace` | string | yes | Absolute path of an existing directory. |
 | `output` | string[] | no | Any of `code`, `docs`, `explanation`, `analysis`, `review`, `research`. Default: let the task decide. |
 | `difficulty_hint` | string | no | `trivial`, `easy`, `medium`, `hard`, `critical`. Always set it: it is used as the estimated difficulty, which decides the model. Without it the server guesses from the text. |
-| `model` | string | no | Forced model, `<provider>/<model>`. |
+| `model` | string | no | Forced model, `<provider>/<model>`. The only way to run a `manual` model; force one only when the user asked for it. |
 | `allow_model_switch` | bool | no | Allow a handoff when the model hits its limit. Default `true` unless `model` is set, then `false`. |
 | `protected_paths` | string[] | no | Globs relative to the workspace the worker must not touch. They are communicated to the worker through its instructions only; other sessions may work in the same workspace and aurora-dispatch never reverts anything (see [ADR-0011](adr/0011-remove-guard-revert.md)). |
 | `deliverables` | string[] | no | Paths relative to the workspace where the real product of the task must be written. Never for a summary or report of what was done: the worker is forbidden to create files the task did not list as deliverables, and `get_result` already returns the summary, the changed files and, on request, a diff. |
@@ -102,6 +102,7 @@ Returns every configured model:
 | `quota` | Remaining amount and unit, when the provider reports it. |
 | `resets_at` | When the quota resets, when known. |
 | `difficulty_range` | Easiest and hardest difficulty the router sends to this model. |
+| `manual` | `true` when the router never picks this model: it runs only the tasks that force it. |
 | `running_tasks` | How many tasks of every session use it now or wait for it. |
 | `recent_completed`, `recent_failed` | How its tasks of the last 7 days ended. A model that failed most of at least 5 tasks of one difficulty is passed over for that difficulty while another can take it. |
 
@@ -130,7 +131,7 @@ An agent configures aurora-dispatch through these tools, so the user never edits
 |---|---|
 | `setup_status` | Models in preference order with status (as in `list_models`), key pools (keys, resting) and capped accounts with their last known usage and the reason they are blocked. It answers at once: `checking` on an account means its usage is being read in the background, so call again shortly if the figure is needed. Also `update_notice`, as in `submit_task`. |
 | `discover_models` | What the harness can reach, grouped by provider with how many are already configured; with `provider` it lists that provider's ids. |
-| `add_model` / `remove_model` | Edit the catalog. `add_model` takes `id`, `min`, `max`, optional `max_concurrent` and `position` (the order is the preference order: free models first). |
+| `add_model` / `remove_model` | Edit the catalog. `add_model` takes `id`, `min`, `max`, optional `max_concurrent`, `manual` (the router never picks the model; it runs only the tasks that force it) and `position` (the order is the preference order: free models first). |
 | `set_credentials` / `remove_credentials` | Register where a provider's keys come from: `provider`, `env` (the variable the harness reads) and `keys_file` (absolute path inside the user's home, one key per line) or `keys_env`. Returns only the number of keys. |
 | `set_plan` / `remove_plan` | Tell Aurora how a provider is billed: `kind` `credits` (`credits_budget`, `renew_day`, optional `max_percent` hard cap, `rates` per model id in credits per token: `input` uncached, `cache_read`, `output`) or `subscription`. Needed for `get_usage` to say how much of a plan was used. |
 | `set_account_cap` / `remove_account_cap` | Hard usage caps for a subscription account: `provider`, `type` (`claude` or `codex`), `config_dir`, `probe_model`, `session_percent`, `weekly_percent`. The `command` type runs a program, so it can only be set in the config file. |

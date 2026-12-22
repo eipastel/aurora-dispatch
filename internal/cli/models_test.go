@@ -26,6 +26,8 @@ func TestModelsLifecycle(t *testing.T) {
 		{name: "add bad number", args: []string{"add", "free/limited", "--max-concurrent", "x"}, wantFail: "must be a number"},
 		{name: "add without id", args: []string{"add"}, wantFail: "usage:"},
 		{name: "list", args: []string{"list"}, want: "free/alpha\tmin=trivial max=critical max-concurrent=2"},
+		{name: "add manual", args: []string{"add", "free/limited", "--min", "trivial", "--max", "critical", "--manual"}, want: "added free/limited"},
+		{name: "list manual", args: []string{"list"}, want: "free/limited\tmin=trivial max=critical manual\n"},
 		{name: "test ok", args: []string{"test", "free/alpha"}, want: "model free/alpha: ok in"},
 		{name: "test limited", args: []string{"test", "free/limited"}, wantFail: "rate limited"},
 		{name: "test broken", args: []string{"test", "free/broken"}, wantFail: "model not found"},

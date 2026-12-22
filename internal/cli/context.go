@@ -33,6 +33,7 @@ var valueFlags = map[string]bool{
 	"until":          true,
 	"model":          true,
 	"last":           true,
+	"manual":         false,
 	"yes":            false,
 }
 

@@ -18,6 +18,9 @@ type ModelInput struct {
 	Min, Max string
 	// MaxConcurrent bounds the queue of the model; 0 means unlimited.
 	MaxConcurrent int
+	// Manual keeps the model out of automatic routing: it runs only the
+	// tasks that force it.
+	Manual bool
 	// Position is the 0-based place in the preference order; nil appends.
 	Position *int
 }
@@ -42,7 +45,7 @@ func (s *Service) AddModel(ctx context.Context, in ModelInput) error {
 				return err
 			}
 		}
-		entry := platform.ModelFile{ID: in.ID, Min: in.Min, Max: in.Max, MaxConcurrent: in.MaxConcurrent}
+		entry := platform.ModelFile{ID: in.ID, Min: in.Min, Max: in.Max, MaxConcurrent: in.MaxConcurrent, Manual: in.Manual}
 		at := len(cfg.Models)
 		if in.Position != nil && *in.Position >= 0 && *in.Position < at {
 			at = *in.Position

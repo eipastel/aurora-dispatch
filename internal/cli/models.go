@@ -67,7 +67,7 @@ func modelsAdd(args []string) error {
 		return err
 	}
 	if len(rest) != 1 {
-		return fmt.Errorf("usage: aurora-dispatch models add <provider/model> --min <difficulty> --max <difficulty>")
+		return fmt.Errorf("usage: aurora-dispatch models add <provider/model> --min <difficulty> --max <difficulty> [--manual]")
 	}
 	id := rest[0]
 	min := scanner.value("min", "")
@@ -92,7 +92,7 @@ func modelsAdd(args []string) error {
 	if err := opencode.ValidateModelID(available, id); err != nil {
 		return err
 	}
-	added := platform.ModelFile{ID: id, Min: min, Max: max, MaxConcurrent: maxConcurrent}
+	added := platform.ModelFile{ID: id, Min: min, Max: max, MaxConcurrent: maxConcurrent, Manual: scanner.saw["manual"]}
 	_, err = platform.Update(ctx.ConfigPath, func(cfg *platform.File) error {
 		if slices.ContainsFunc(cfg.Models, hasID(id)) {
 			return fmt.Errorf("model %q is already configured; remove it first", id)
@@ -150,6 +150,9 @@ func modelsList(args []string) error {
 		line := fmt.Sprintf("%s\tmin=%s max=%s", m.ID, m.Min, m.Max)
 		if m.MaxConcurrent > 0 {
 			line += fmt.Sprintf(" max-concurrent=%d", m.MaxConcurrent)
+		}
+		if m.Manual {
+			line += " manual"
 		}
 		if m.Status != "" {
 			line += fmt.Sprintf(" status=%s", m.Status)

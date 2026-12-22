@@ -97,6 +97,30 @@ func TestSelectForced(t *testing.T) {
 	}
 }
 
+func TestSelectManual(t *testing.T) {
+	manual := ModelInfo{ID: "paid/m", Status: ModelAvailable, Manual: true, DifficultyRange: DifficultyRange{Min: "trivial", Max: "critical"}}
+	auto := ModelInfo{ID: "cheap/a", Status: ModelAvailable, DifficultyRange: DifficultyRange{Min: "trivial", Max: "easy"}}
+	limited := auto
+	limited.Status = ModelLimited
+	tests := []struct {
+		name    string
+		models  []ModelInfo
+		forced  string
+		want    string
+		wantErr error
+	}{
+		{"skipped even when only it covers the task", []ModelInfo{manual, auto}, "", "cheap/a", nil},
+		{"skipped when nothing else can run", []ModelInfo{manual, limited}, "", "", ErrNoModel},
+		{"runs when forced", []ModelInfo{manual, auto}, "paid/m", "paid/m", nil},
+	}
+	for _, tt := range tests {
+		got, err := Select(tt.models, task.DifficultyCritical, tt.forced, nil)
+		if got.ID != tt.want || !errors.Is(err, tt.wantErr) {
+			t.Errorf("%s: got %q, %v; want %q, %v", tt.name, got.ID, err, tt.want, tt.wantErr)
+		}
+	}
+}
+
 func TestSelectExcludedAndUnavailable(t *testing.T) {
 	models := []ModelInfo{
 		{ID: "cheap/a", Status: ModelAvailable, DifficultyRange: DifficultyRange{Min: "trivial", Max: "easy"}},
