@@ -27,6 +27,7 @@ After updating, open new agent sessions: a session that still runs an older serv
 
 ### Fixed
 
+- Updating twice on Windows while agent sessions stay open no longer fails with "file already exists".
 - A worker can no longer start aurora-dispatch and delegate its own task again when the server is registered with the worker's harness.
 
 ## [0.1.2] - 2026-12-21
