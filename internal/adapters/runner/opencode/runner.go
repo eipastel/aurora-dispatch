@@ -134,39 +134,20 @@ func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (out core.Outcom
 	return final, err
 }
 
-// execute starts the command, feeds the prompt over stdin and pumps the
-// event stream until the process ends.
+// execute runs the command with the prompt on stdin and pumps the event
+// stream until the process ends.
 func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, lease Lease) runResult {
 	cmd := r.command(ctx, spec, lease)
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return runResult{stream: newStream(nil, spec.Model, spec.Workspace), waitErr: err}
-	}
 	var stderr tailBuffer
 	cmd.Stderr = &stderr
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return runResult{stream: newStream(nil, spec.Model, spec.Workspace), waitErr: err}
-	}
-	if err := cmd.Start(); err != nil {
-		return runResult{stream: newStream(nil, spec.Model, spec.Workspace), waitErr: fmt.Errorf("start opencode: %w", err)}
-	}
-	// Feed the prompt over stdin; the writer goroutine's owner waits below.
-	promptDone := make(chan struct{})
-	go func() {
-		defer close(promptDone)
-		_, _ = io.WriteString(stdin, spec.Prompt)
-		_ = stdin.Close()
-	}()
-	s := newStream(stdout, spec.Model, spec.Workspace)
+	s := newStream(nil, spec.Model, spec.Workspace)
 	s.skipped = func(size int) {
 		r.logger.Warn("opencode event line too long; skipped", "task", spec.TaskID, "bytes", size)
 	}
-	if err := s.pump(); err != nil {
-		r.logger.Warn("opencode output read failed", "task", spec.TaskID, "error", err)
-	}
-	waitErr := cmd.Wait()
-	<-promptDone
+	waitErr := proc.Run(cmd, spec.Prompt, func(r io.Reader) error {
+		s.reader = r
+		return s.pump()
+	})
 	return runResult{stream: s, stderrTail: stderr.String(), waitErr: waitErr}
 }
 

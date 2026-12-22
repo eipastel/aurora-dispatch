@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -124,7 +123,7 @@ func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (core.Outcome, e
 	return outcome, nil
 }
 
-// execute starts the command, sends the prompt over stdin and pumps events.
+// execute runs the command with the prompt on stdin and pumps its events.
 func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, s *stream) (stderrTail string, err error) {
 	// In a file, because the claude.cmd that npm installs on Windows cuts the
 	// command line at the first line break, losing the later flags too.
@@ -133,31 +132,13 @@ func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, s *stream) (
 		return "", fmt.Errorf("write worker instructions: %w", err)
 	}
 	cmd := r.command(ctx, spec, promptFile)
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return "", err
-	}
 	var errBuf tail
 	cmd.Stderr = &errBuf
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return "", err
-	}
-	if err := cmd.Start(); err != nil {
-		return "", fmt.Errorf("start claude: %w", err)
-	}
-	go func() {
-		_, _ = io.WriteString(stdin, spec.Prompt)
-		_ = stdin.Close()
-	}()
 	s.skipped = func(size int) {
 		r.logger.Warn("claude event line too long; skipped", "task", spec.TaskID, "bytes", size)
 	}
-	if err := s.pump(stdout); err != nil {
-		r.logger.Warn("claude output read failed", "task", spec.TaskID, "error", err)
-	}
-	waitErr := cmd.Wait()
-	return errBuf.String(), waitErr
+	err = proc.Run(cmd, spec.Prompt, s.pump)
+	return errBuf.String(), err
 }
 
 // command builds the claude invocation for one run.
