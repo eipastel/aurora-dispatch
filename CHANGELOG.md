@@ -20,6 +20,7 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 ### Fixed
 
 - A change of models, keys, usage caps or plans reaches every open session at its next tool call. Before, a session kept the configuration it started with: a model added elsewhere was "not configured" for `submit_task` and "already configured" for `add_model`.
+- A passing problem of a provider or of the connection (a 5xx answer, a dropped connection, a blocked response) no longer fails a task at once: it runs again, on another model after a second failure in a row, for at most 4 attempts.
 
 ## [0.1.4] - 2026-12-21
 

@@ -13,11 +13,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/proc"
+	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/transient"
 	"github.com/eipastel/aurora-dispatch/internal/core"
 )
 
@@ -121,8 +124,25 @@ func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (core.Outcome, e
 	if outcome.Status == core.OutcomeFailed && outcome.Detail == "" {
 		outcome.Detail = "claude exited without a result"
 	}
+	// A worker that reported success is not run again, however it exited.
+	if outcome.Status == core.OutcomeFailed && ctx.Err() == nil && (s.isError || s.summary == "") {
+		outcome.Transient = isTransient(outcome.Detail)
+	}
 	r.logger.Info("claude worker finished", "task", spec.TaskID, "provider", provider, "status", outcome.Status)
 	return outcome, nil
+}
+
+// apiStatus is how the CLI writes the status of a failed API call.
+var apiStatus = regexp.MustCompile(`API Error: (\d{3})\b`)
+
+// isTransient reports whether an error text of the CLI names a provider or
+// connection failure.
+func isTransient(text string) bool {
+	status := 0
+	if m := apiStatus.FindStringSubmatch(text); m != nil {
+		status, _ = strconv.Atoi(m[1]) // Three digits always convert.
+	}
+	return transient.Is(status, text)
 }
 
 // execute runs the command with the prompt on stdin and pumps its events.

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/lines"
+	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/transient"
 	"github.com/eipastel/aurora-dispatch/internal/core"
 	"github.com/eipastel/aurora-dispatch/internal/core/task"
 )
@@ -23,10 +24,13 @@ type stream struct {
 	// accountLimit is set when a limit error names the whole account.
 	accountLimit bool
 	detail       string
-	files        []task.FileChange
-	diffs        []string
-	contents     map[string]string
-	root         string // workspace root used to shorten tool paths.
+	// errType and errStatus belong to the last error event, like detail.
+	errType   string
+	errStatus int
+	files     []task.FileChange
+	diffs     []string
+	contents  map[string]string
+	root      string // workspace root used to shorten tool paths.
 	// skipped is told the size of each event line too long to read.
 	skipped func(size int)
 }
@@ -102,6 +106,7 @@ func (s *stream) consume(ev streamEvent) {
 			}
 		}
 		s.detail = ev.Error.Message
+		s.errType, s.errStatus = ev.Error.Type, ev.Error.Status
 	case "tool_use":
 		s.consumeTool(ev)
 	case "text":
@@ -124,6 +129,13 @@ func (s *stream) consume(ev streamEvent) {
 			s.usage.CostUSD += ev.Part.Cost
 		}
 	}
+}
+
+// transient reports whether the last error event names a provider or
+// connection failure.
+func (s *stream) transient() bool {
+	// Without an error event detail is empty and nothing matches.
+	return transient.Is(s.errStatus, s.errType+": "+s.detail)
 }
 
 // outcome renders the stream state as an outcome. The status is provisional:

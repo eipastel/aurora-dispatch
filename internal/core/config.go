@@ -42,6 +42,9 @@ type Config struct {
 	// HeartbeatInterval is how often the engine proves to other server
 	// processes that its tasks are alive. Zero means 30 seconds.
 	HeartbeatInterval time.Duration
+	// TransientRetryDelay is how long a task waits before running again after
+	// a provider or connection failure. Zero means 10 seconds.
+	TransientRetryDelay time.Duration
 }
 
 // DefaultConfig returns the documented defaults. It contains no models:

@@ -26,6 +26,7 @@ type loopState struct {
 	brief       string
 	lastModel   string
 	pauseReason string
+	failures    transientFailures
 }
 
 // start launches the goroutine that executes a task. A resumed task brings
@@ -121,11 +122,14 @@ func (e *Engine) step(ctx context.Context, lt *liveTask, t *task.Task, st *attem
 			e.finalizeStopped(ctx, *t, st)
 		case outcome.Status == OutcomeTimedOut:
 			e.finalizeInterrupted(ctx, *t, st, outcome.Detail+resumeHint)
+		case outcome.Transient:
+			return e.retryTransient(ctx, *t, st, ls, model, outcome)
 		default:
 			e.finalizeFailed(ctx, *t, st, outcome.Detail)
 		}
 		return false
 	default: // OutcomeLimitHit
+		ls.failures.model = "" // A limit breaks the row of failures.
 		return e.resumeFromLimit(ctx, lt, t, st, ls, model, outcome)
 	}
 }

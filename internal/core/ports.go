@@ -69,6 +69,10 @@ type Outcome struct {
 	Summary string
 	// Detail carries error information when the execution failed.
 	Detail string
+	// Transient says that a failed execution failed because of the provider or
+	// the connection, not the task, so another attempt may work. Only set
+	// with OutcomeFailed.
+	Transient bool
 	// Notes are what the runner itself has to tell the supervisor, whatever
 	// the outcome.
 	Notes []string

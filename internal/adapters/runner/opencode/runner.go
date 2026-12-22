@@ -182,7 +182,9 @@ func (r *Runner) failedOutcome(spec core.RunnerSpec, outcome core.Outcome, resul
 		detail = "opencode exited without a result"
 	}
 	r.logger.Info("opencode run failed", "task", spec.TaskID, "detail", truncate(detail, 500))
-	return failed(outcome, truncate(detail, 2000)), nil
+	outcome = failed(outcome, truncate(detail, 2000))
+	outcome.Transient = result.stream != nil && result.stream.transient()
+	return outcome, nil
 }
 
 // failed marks an execution as failed and keeps what the worker did until
