@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Added
+
+- `install.ps1` and `install.sh` also install [opencode](https://opencode.ai), the worker harness, when it is missing. If that fails, the installation still completes and says what to do.
+
 ## [0.1.6] - 2026-12-22
 
 After updating, open new agent sessions once their running tasks are finished: an open session keeps the older server.

@@ -5,11 +5,12 @@
 # It downloads the latest release for this machine, verifies its checksum,
 # puts the binary in %LOCALAPPDATA%\aurora-dispatch\bin, adds that folder to
 # your user PATH and, when Claude Code is installed, registers the MCP server.
+# It also installs opencode, the worker harness, when it is missing.
 # Run it again to update. Settings in ~\.aurora-dispatch are never touched.
 #
 # Optional environment variables:
 #   AURORA_INSTALL_DIR   install somewhere else
-#   AURORA_SKIP_SETUP=1  only install the binary (no PATH change, no MCP registration)
+#   AURORA_SKIP_SETUP=1  only install the binary (no PATH change, no MCP registration, no opencode)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -69,5 +70,26 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
     Write-Host 'Registered the MCP server with Claude Code. Open a new Claude Code session to use it.'
 } else {
     Write-Host "Claude Code was not found. Register it in your MCP client with the command: $target"
+}
+
+if (-not (Get-Command opencode -ErrorAction SilentlyContinue)) {
+    # A failure here only warns: aurora-dispatch itself is already installed.
+    # The npm package is @opencode/cli; opencode-ai is the old 1.x, which lacks
+    # the options the worker needs.
+    $installed = $false
+    if (Get-Command npm.cmd -ErrorAction SilentlyContinue) {
+        Write-Host 'Installing opencode (the worker harness) with npm...'
+        & npm.cmd install -g '@opencode/cli'
+        $installed = $LASTEXITCODE -eq 0
+    } elseif (Get-Command winget -ErrorAction SilentlyContinue) {
+        Write-Host 'Installing opencode (the worker harness) with winget...'
+        & winget install --id Anomaly.OpenCode --exact --source winget --silent --accept-source-agreements --accept-package-agreements
+        $installed = $LASTEXITCODE -eq 0
+    }
+    if ($installed) {
+        Write-Host 'Installed opencode. Open a new terminal to use it.'
+    } else {
+        Write-Host 'Could not install opencode. Install it from https://opencode.ai to run tasks on models other than Claude accounts.'
+    }
 }
 Write-Host 'Next: log in to your model providers (opencode auth login), then ask your agent to connect your models.'

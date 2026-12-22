@@ -29,7 +29,7 @@ macOS and Linux:
 curl -fsSL https://thyagopastel.com/mcp/aurora-dispatch/install.sh | sh
 ```
 
-The script verifies the checksum and registers the server with Claude Code when it is installed. The binary goes to `%LOCALAPPDATA%\aurora-dispatch\bin` or `~/.local/bin`; call it by its full path if your shell does not find it yet. Settings in `~/.aurora-dispatch` are kept on update.
+The script verifies the checksum and registers the server with Claude Code when it is installed. It also installs opencode when it is missing, so tell the user before you run it. The binary goes to `%LOCALAPPDATA%\aurora-dispatch\bin` or `~/.local/bin`; call it by its full path if your shell does not find it yet. Settings in `~/.aurora-dispatch` are kept on update.
 
 ## 3. Register it with the user's agents
 
@@ -42,7 +42,7 @@ Supported: `claude-code`, `codex`, `opencode`, `cursor`. `--yes` skips the confi
 
 ## 4. Connect models
 
-1. If `opencode` is missing, ask the user to install it from <https://opencode.ai>.
+1. The installer of step 2 installs `opencode`. If it is still missing in a new terminal, ask the user to install it from <https://opencode.ai>. The npm package is `@opencode/cli`; `opencode-ai` is the old 1.x and does not work.
 2. Ask the user to run `opencode auth login` for each provider they want. It is interactive; you cannot do it for them.
 3. List what is reachable and add what the user chose, preferred first (usually free models first, paid last):
 
