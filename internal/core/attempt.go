@@ -86,8 +86,9 @@ func (e *Engine) attempt(ctx context.Context, t task.Task, model, runDir, brief 
 		return Outcome{Status: OutcomeFailed, Detail: err.Error()}
 	}
 	outcome.Duration = time.Duration(seconds * float64(time.Second))
-	if outcome.Summary == "" {
-		outcome.Summary = defaultSummary(outcome)
+	if outcome.Status == OutcomeCompleted && strings.TrimSpace(outcome.Summary) == "" {
+		outcome.Status = OutcomeFailed
+		outcome.Detail = "the worker ended without a final message, so nothing says the task was done"
 	}
 	outcome.Usage.Model = model
 	outcome.Usage.Provider, _ = splitModelID(model)
@@ -102,18 +103,6 @@ func splitModelID(id string) (provider, model string) {
 		return id[:i], id
 	}
 	return "", id
-}
-
-// defaultSummary builds a summary when the worker left none.
-func defaultSummary(o Outcome) string {
-	switch o.Status {
-	case OutcomeCompleted:
-		return "Worker reported completion without a summary."
-	case OutcomeLimitHit:
-		return "The model hit its usage limit."
-	default:
-		return "The worker failed."
-	}
 }
 
 // setRunning stores the running transition with the current model.

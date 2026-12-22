@@ -7,6 +7,15 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Changed
+
+- A worker that ends without any final message fails its task. Before, it counted as completed.
+
+### Fixed
+
+- The result of a failed, cancelled or timed-out task keeps the files, the diff and the worker's last message.
+- Files changed with opencode's `patch` tool, which OpenAI models use, appear in the result; edits that failed no longer do.
+
 ## [0.1.3] - 2026-12-21
 
 After updating, open new agent sessions: a session that still runs an older server does not share its limits or obey cancel requests. `list_tasks` now returns only the newest 20 tasks unless `limit` is given.

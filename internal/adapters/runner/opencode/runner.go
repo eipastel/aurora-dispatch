@@ -123,8 +123,7 @@ func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (core.Outcome, e
 	outcome := result.stream.outcome()
 	outcome.Duration = time.Since(started)
 	if ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-		detail := fmt.Sprintf("worker stopped: time limit of %s reached", r.timeout)
-		return core.Outcome{Status: core.OutcomeFailed, Detail: detail, Usage: outcome.Usage, Duration: outcome.Duration}, nil
+		return failed(outcome, fmt.Sprintf("worker stopped: time limit of %s reached", r.timeout)), nil
 	}
 	final, err := r.classify(ctx, spec, outcome, result)
 	r.markKeyLimit(lease, &final)
@@ -175,7 +174,7 @@ func (r *Runner) classify(ctx context.Context, spec core.RunnerSpec, outcome cor
 		// recovered from) do not make the task a handoff case.
 		return outcome, nil
 	case ctx.Err() != nil:
-		return core.Outcome{Status: core.OutcomeFailed, Detail: "worker stopped: task cancelled", Usage: outcome.Usage, Duration: outcome.Duration}, nil
+		return failed(outcome, "worker stopped: task cancelled"), nil
 	case outcome.LimitSeen:
 		outcome.Status = core.OutcomeLimitHit
 		outcome.Detail = truncate(firstNonEmpty(outcome.Detail, result.stderrTail), 2000)
@@ -195,7 +194,14 @@ func (r *Runner) failedOutcome(spec core.RunnerSpec, outcome core.Outcome, resul
 		detail = "opencode exited without a result"
 	}
 	r.logger.Info("opencode run failed", "task", spec.TaskID, "detail", truncate(detail, 500))
-	return core.Outcome{Status: core.OutcomeFailed, Detail: truncate(detail, 2000), Usage: outcome.Usage, Duration: outcome.Duration}, nil
+	return failed(outcome, truncate(detail, 2000)), nil
+}
+
+// failed marks an execution as failed and keeps what the worker did until
+// then: its files stay in the workspace, so the supervisor must see them.
+func failed(outcome core.Outcome, detail string) core.Outcome {
+	outcome.Status, outcome.Detail = core.OutcomeFailed, detail
+	return outcome
 }
 
 // command builds the opencode invocation with the runner's environment. The
