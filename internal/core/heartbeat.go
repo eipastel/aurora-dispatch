@@ -6,7 +6,8 @@ import "time"
 const defaultHeartbeatInterval = 30 * time.Second
 
 // startHeartbeat launches the goroutine that keeps the run directories of
-// this process's tasks alive. Shutdown stops it and waits for it.
+// this process's tasks alive and stops the tasks other processes asked to
+// cancel. Shutdown stops it and waits for it.
 func (e *Engine) startHeartbeat() {
 	interval := e.cfg.HeartbeatInterval
 	if interval <= 0 {
@@ -17,6 +18,8 @@ func (e *Engine) startHeartbeat() {
 		defer close(e.beatDone)
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
+		cancels := time.NewTicker(cancelPollInterval)
+		defer cancels.Stop()
 		for {
 			select {
 			case <-e.beatStop:
@@ -25,6 +28,8 @@ func (e *Engine) startHeartbeat() {
 				for _, id := range e.liveIDs() {
 					e.beat(id)
 				}
+			case <-cancels.C:
+				e.obeyCancelRequests()
 			}
 		}
 	}()

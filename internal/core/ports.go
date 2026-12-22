@@ -20,6 +20,10 @@ type Provider interface {
 	Models(ctx context.Context) ([]routing.ModelInfo, error)
 }
 
+// WorkerTaskEnv is the environment variable that carries the task id into a
+// worker. Every runner sets it, and a server started with it refuses to run.
+const WorkerTaskEnv = "AURORA_TASK_ID"
+
 // RunnerSpec describes one worker execution.
 type RunnerSpec struct {
 	// TaskID identifies the task the worker runs.
@@ -95,12 +99,16 @@ type Runner interface {
 // Store persists task state, checkpoints, result bundles and the usage
 // ledger.
 type Store interface {
+	SharedState
 	// PutTask creates or replaces the task record.
 	PutTask(ctx context.Context, t task.Task) error
 	// Task returns one task by id.
 	Task(ctx context.Context, id string) (task.Task, error)
 	// Tasks returns all tasks, optionally filtered by state.
 	Tasks(ctx context.Context, state task.State) ([]task.Task, error)
+	// RecentTasks returns the last limit submitted tasks, newest first,
+	// optionally filtered by state, and how many match the filter.
+	RecentTasks(ctx context.Context, state task.State, limit int) ([]task.Task, int, error)
 	// PutCheckpoint records a checkpoint for the task.
 	PutCheckpoint(ctx context.Context, taskID string, cp task.Checkpoint) error
 	// LatestCheckpoint returns the most recent checkpoint, if any.
@@ -117,7 +125,8 @@ type Store interface {
 	// mean unbounded.
 	UsageTotals(ctx context.Context, from, to *time.Time, model string) (UsageTotals, error)
 	// PurgeExpired deletes the result bundles whose retention ended before
-	// now and the checkpoints of finished tasks.
+	// now, the checkpoints, queue entries and cancel requests of finished
+	// tasks, and the rests that ended.
 	PurgeExpired(ctx context.Context, now time.Time) error
 	// Close releases the store resources.
 	Close() error
@@ -200,15 +209,4 @@ type RunInfo struct {
 	Heartbeat string
 	// ModTime is when the directory or a file in it last changed.
 	ModTime time.Time
-}
-
-// Installer is the port for future agent-integration adapters. It is part
-// of the architecture so installer adapters can be added without touching
-// the core; nothing implements it in this build and the server never calls
-// it during normal operation. See docs/backlog.md.
-type Installer interface {
-	// Name is the agent this installer integrates with.
-	Name() string
-	// Installed reports whether the integration is currently configured.
-	Installed(ctx context.Context) (bool, error)
 }

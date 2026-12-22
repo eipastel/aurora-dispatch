@@ -18,7 +18,7 @@ func (s *Server) registerTools() {
 
 	mcp.AddTool(s.srv, &mcp.Tool{
 		Name:        "list_tasks",
-		Description: "Return the summary of every task, optionally filtered by state.",
+		Description: "Return the summaries of the newest tasks of every session, optionally filtered by state, and the total that match.",
 	}, s.listTasks)
 
 	mcp.AddTool(s.srv, &mcp.Tool{
@@ -33,7 +33,7 @@ func (s *Server) registerTools() {
 
 	mcp.AddTool(s.srv, &mcp.Tool{
 		Name:        "cancel_task",
-		Description: "Stop a task and return its final state. The workspace is left as the worker left it.",
+		Description: "Stop a task of any session and return its final state. The workspace is left as the worker left it.",
 	}, s.cancelTask)
 
 	mcp.AddTool(s.srv, &mcp.Tool{

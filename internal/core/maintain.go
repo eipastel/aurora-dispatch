@@ -16,6 +16,10 @@ const (
 	stalePasses = 4
 	// orphanAge judges runs and tasks that have no heartbeat at all.
 	orphanAge = 24 * time.Hour
+	// cancelledOrphanAge replaces orphanAge for a task somebody asked to
+	// cancel. It is the default time limit of a worker run, so a live run of
+	// an older version has ended by then.
+	cancelledOrphanAge = time.Hour
 	// abandonedDetail is the error of a task whose server stopped.
 	abandonedDetail = "the aurora-dispatch server process that ran this task stopped before finishing it"
 )
@@ -38,12 +42,16 @@ func (e *Engine) Maintain(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("maintain: list tasks: %w", err)
 	}
+	cancelled, err := e.store.CancelRequests(ctx)
+	if err != nil {
+		return fmt.Errorf("maintain: list cancel requests: %w", err)
+	}
 	runs, err := e.scratch.Runs()
 	if err != nil {
 		return fmt.Errorf("maintain: list runs: %w", err)
 	}
-	for _, id := range e.staleRuns(pending, runs) {
-		if err := e.abandon(ctx, id); err != nil {
+	for _, id := range e.staleRuns(pending, runs, cancelled) {
+		if err := e.abandon(ctx, id, cancelled[id]); err != nil {
 			e.logger.Error("abandon stale task", "task", id, "error", err)
 		}
 	}
@@ -71,15 +79,20 @@ func (e *Engine) pendingTasks(ctx context.Context) (map[string]task.Task, error)
 
 // staleRuns returns the ids of the runs and tasks nobody is working on. It
 // consumes pending.
-func (e *Engine) staleRuns(pending map[string]task.Task, runs []RunInfo) []string {
-	old := func(at time.Time) bool { return e.now().Sub(at) > orphanAge }
+func (e *Engine) staleRuns(pending map[string]task.Task, runs []RunInfo, cancelled map[string]bool) []string {
+	old := func(id string, at time.Time) bool {
+		if cancelled[id] {
+			return e.now().Sub(at) > cancelledOrphanAge
+		}
+		return e.now().Sub(at) > orphanAge
+	}
 	observed := make(map[string]observation, len(runs))
 	var stale []string
 	for _, run := range runs {
 		t, open := pending[run.TaskID]
 		delete(pending, run.TaskID)
 		if run.Heartbeat == "" {
-			if old(run.ModTime) && (!open || old(t.UpdatedAt)) {
+			if old(run.TaskID, run.ModTime) && (!open || old(run.TaskID, t.UpdatedAt)) {
 				stale = append(stale, run.TaskID)
 			}
 			continue
@@ -95,7 +108,7 @@ func (e *Engine) staleRuns(pending map[string]task.Task, runs []RunInfo) []strin
 		}
 	}
 	for id, t := range pending {
-		if old(t.UpdatedAt) {
+		if old(id, t.UpdatedAt) {
 			stale = append(stale, id)
 		}
 	}
@@ -103,10 +116,10 @@ func (e *Engine) staleRuns(pending map[string]task.Task, runs []RunInfo) []strin
 	return stale
 }
 
-// abandon removes the run of a stopped process and fails its task, unless the
-// run is this process's own.
-func (e *Engine) abandon(ctx context.Context, id string) error {
-	if _, err := e.liveTask(id); err == nil {
+// abandon removes the run of a stopped process and fails its task, or cancels
+// it when somebody asked to, unless the run is this process's own.
+func (e *Engine) abandon(ctx context.Context, id string, cancelled bool) error {
+	if _, ok := e.liveTask(id); ok {
 		return nil
 	}
 	e.removeRun(id)
@@ -125,6 +138,10 @@ func (e *Engine) abandon(ctx context.Context, id string) error {
 		return err
 	}
 	// finalize reads the record again, so a final state is never overwritten.
+	if cancelled {
+		e.finalizeCancelled(ctx, t, &attemptState{usage: usage})
+		return nil
+	}
 	e.finalizeFailed(ctx, t, &attemptState{usage: usage}, abandonedDetail)
 	return nil
 }

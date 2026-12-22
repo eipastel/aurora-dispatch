@@ -5,6 +5,7 @@ package memory
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -22,6 +23,7 @@ type Store struct {
 	results     map[string]resultRecord
 	usage       []usageRecord
 	order       []string
+	shared      sharedState
 }
 
 // resultRecord is a bundle with its retention deadline.
@@ -43,6 +45,7 @@ func New() *Store {
 		tasks:       make(map[string]task.Task),
 		checkpoints: make(map[string][]task.Checkpoint),
 		results:     make(map[string]resultRecord),
+		shared:      newSharedState(),
 	}
 }
 
@@ -91,6 +94,18 @@ func (s *Store) Tasks(ctx context.Context, state task.State) ([]task.Task, error
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+// RecentTasks returns the last limit submitted tasks, newest first, and how
+// many match the filter.
+func (s *Store) RecentTasks(ctx context.Context, state task.State, limit int) ([]task.Task, int, error) {
+	tasks, err := s.Tasks(ctx, state)
+	if err != nil {
+		return nil, 0, err
+	}
+	total := len(tasks)
+	slices.Reverse(tasks)
+	return tasks[:min(limit, total)], total, nil
 }
 
 // PutCheckpoint records a checkpoint for the task.
@@ -231,8 +246,8 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-// PurgeExpired deletes expired result bundles and the checkpoints of
-// finished tasks.
+// PurgeExpired deletes expired result bundles and what finished tasks left
+// behind.
 func (s *Store) PurgeExpired(ctx context.Context, now time.Time) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -247,6 +262,12 @@ func (s *Store) PurgeExpired(ctx context.Context, now time.Time) error {
 	for id := range s.checkpoints {
 		if s.tasks[id].State.Final() {
 			delete(s.checkpoints, id)
+		}
+	}
+	for id, t := range s.tasks {
+		if t.State.Final() {
+			s.shared.leave(id)
+			delete(s.shared.cancels, id)
 		}
 	}
 	return nil

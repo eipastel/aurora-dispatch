@@ -20,6 +20,7 @@ type taskSummary struct {
 	Error               string     `json:"error,omitempty"`
 	Outputs             []string   `json:"outputs,omitempty"`
 	Usage               []usageOut `json:"usage,omitempty"`
+	NextStep            string     `json:"next_step,omitempty"`
 }
 
 // newSummary projects a task record onto the contract summary.

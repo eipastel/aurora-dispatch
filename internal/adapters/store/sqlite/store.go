@@ -23,7 +23,7 @@ type Store struct {
 }
 
 // schemaVersion is the current schema version, stored in PRAGMA user_version.
-const schemaVersion = 2
+const schemaVersion = 3
 
 // Open opens (creating when needed) the database file and migrates the
 // schema. A WAL journal keeps concurrent readers cheap.
@@ -52,6 +52,7 @@ func Open(path string) (*Store, error) {
 var migrations = map[int][]string{
 	1: {schema},
 	2: {usageSchema},
+	3: {sharedSchema},
 }
 
 // migrate brings the database to schemaVersion step by step.
@@ -149,9 +150,26 @@ func (s *Store) Task(ctx context.Context, id string) (task.Task, error) {
 
 // Tasks returns all tasks, optionally filtered by state, newest last.
 func (s *Store) Tasks(ctx context.Context, state task.State) ([]task.Task, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT data FROM tasks WHERE ? = '' OR state = ? ORDER BY updated_at ASC, id ASC`,
+	return s.queryTasks(ctx, `SELECT data FROM tasks WHERE ? = '' OR state = ? ORDER BY updated_at ASC, id ASC`,
 		string(state), string(state))
+}
+
+// RecentTasks returns the last limit submitted tasks, newest first, and how
+// many match the filter. Task ids start with their creation time.
+func (s *Store) RecentTasks(ctx context.Context, state task.State, limit int) ([]task.Task, int, error) {
+	var total int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tasks WHERE ? = '' OR state = ?`,
+		string(state), string(state)).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("sqlite: count tasks: %w", err)
+	}
+	tasks, err := s.queryTasks(ctx, `SELECT data FROM tasks WHERE ? = '' OR state = ? ORDER BY id DESC LIMIT ?`,
+		string(state), string(state), limit)
+	return tasks, total, err
+}
+
+// queryTasks decodes the task records a query selects.
+func (s *Store) queryTasks(ctx context.Context, query string, args ...any) ([]task.Task, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: list tasks: %w", err)
 	}

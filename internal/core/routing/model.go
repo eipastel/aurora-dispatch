@@ -2,7 +2,11 @@
 // each task.
 package routing
 
-import "time"
+import (
+	"time"
+
+	"github.com/eipastel/aurora-dispatch/internal/core/task"
+)
 
 // ModelStatus says whether a model can take work now.
 type ModelStatus string
@@ -43,6 +47,25 @@ type ModelInfo struct {
 	ResetsAt time.Time
 	// DifficultyRange is the range the router sends to this model.
 	DifficultyRange DifficultyRange
-	// RunningTasks is how many tasks use the model right now.
+	// RunningTasks is how many tasks use the model right now or wait for it,
+	// in every server process.
 	RunningTasks int
+	// TrackRecords says how the model's recent tasks ended, per difficulty.
+	TrackRecords map[task.Difficulty]TrackRecord
+}
+
+// minTrackRecord is how many finished tasks it takes to judge a model.
+const minTrackRecord = 5
+
+// TrackRecord counts how recent tasks ended.
+type TrackRecord struct {
+	// Completed is how many tasks completed.
+	Completed int
+	// Failed is how many tasks failed.
+	Failed int
+}
+
+// Unreliable reports whether most of enough recent tasks failed.
+func (r TrackRecord) Unreliable() bool {
+	return r.Completed+r.Failed >= minTrackRecord && r.Failed > r.Completed
 }

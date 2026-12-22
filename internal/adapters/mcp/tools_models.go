@@ -20,6 +20,8 @@ type modelOut struct {
 	ResetsAt        string       `json:"resets_at,omitempty"`
 	DifficultyRange difficultyRg `json:"difficulty_range"`
 	RunningTasks    int          `json:"running_tasks"`
+	RecentCompleted int          `json:"recent_completed"`
+	RecentFailed    int          `json:"recent_failed"`
 }
 
 // difficultyRg is the difficulty range of a model.
@@ -58,6 +60,10 @@ func toModelOut(m routing.ModelInfo) modelOut {
 			Min: m.DifficultyRange.Min,
 			Max: m.DifficultyRange.Max,
 		},
+	}
+	for _, r := range m.TrackRecords {
+		out.RecentCompleted += r.Completed
+		out.RecentFailed += r.Failed
 	}
 	if !m.ResetsAt.IsZero() {
 		out.ResetsAt = m.ResetsAt.UTC().Format(rfc3339)

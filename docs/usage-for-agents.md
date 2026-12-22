@@ -19,6 +19,9 @@ How to word the instructions:
 - State the goal, the concrete steps and the expected final state. Say which
   language, framework and file names to use, and how to verify (tests,
   builds) when relevant.
+- Set `difficulty_hint` (`trivial`, `easy`, `medium`, `hard`, `critical`). It
+  decides which model runs the task, and you know the task better than the
+  server does.
 - List `deliverables` — the files that are the real product of the task.
   Deliverables are never a report of what was done: never ask for a summary,
   report, log or notes file. `get_result` already returns the summary, the

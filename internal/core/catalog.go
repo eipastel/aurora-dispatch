@@ -10,27 +10,24 @@ import (
 	"github.com/eipastel/aurora-dispatch/internal/core/task"
 )
 
-// catalog merges configured models with live provider status and running
-// counts, producing the picture the router and list_models work with.
+// trackRecordWindow is how far back the router looks at how models did, so a
+// model that failed gets new chances after a while.
+const trackRecordWindow = 7 * 24 * time.Hour
+
+// catalog merges configured models with live provider status and what every
+// server process shares about them, producing the picture the router and
+// list_models work with.
 type catalog struct {
 	cfg      Config
 	provider Provider // one aggregated provider source for all models
+	shared   SharedState
 
-	mu      sync.Mutex
-	running map[string]int
-	resting map[string]time.Time // models skipped until the given time.
-	slots   map[string]chan struct{}
+	mu sync.Mutex // guards cfg.Models
 }
 
 // newCatalog builds the catalog over the configured models.
-func newCatalog(cfg Config, providers []Provider) *catalog {
-	return &catalog{
-		cfg:      cfg,
-		provider: aggregate(providers),
-		running:  make(map[string]int),
-		resting:  make(map[string]time.Time),
-		slots:    make(map[string]chan struct{}),
-	}
+func newCatalog(cfg Config, providers []Provider, shared SharedState) *catalog {
+	return &catalog{cfg: cfg, provider: aggregate(providers), shared: shared}
 }
 
 // aggregate collapses several providers into one Models call.
@@ -62,7 +59,7 @@ func aggregate(providers []Provider) Provider {
 }
 
 // snapshot returns the current model list: configured models with live
-// status when a provider reports it, and running task counts.
+// status when a provider reports it, and what the server processes share.
 func (c *catalog) snapshot(ctx context.Context, now time.Time) ([]routing.ModelInfo, error) {
 	live := make(map[string]routing.ModelInfo)
 	if c.provider != nil {
@@ -74,6 +71,10 @@ func (c *catalog) snapshot(ctx context.Context, now time.Time) ([]routing.ModelI
 			live[m.ID] = m
 		}
 	}
+	shared, err := c.readShared(ctx, now)
+	if err != nil {
+		return nil, err
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	out := make([]routing.ModelInfo, 0, len(c.cfg.Models))
@@ -82,7 +83,8 @@ func (c *catalog) snapshot(ctx context.Context, now time.Time) ([]routing.ModelI
 			ID:              cfgModel.ID,
 			Status:          routing.ModelAvailable,
 			DifficultyRange: routing.DifficultyRange{Min: cfgModel.Min, Max: cfgModel.Max},
-			RunningTasks:    c.running[cfgModel.ID],
+			RunningTasks:    shared.queued[cfgModel.ID],
+			TrackRecords:    shared.records[cfgModel.ID],
 		}
 		if l, ok := live[cfgModel.ID]; ok {
 			info.Status = l.Status
@@ -90,13 +92,36 @@ func (c *catalog) snapshot(ctx context.Context, now time.Time) ([]routing.ModelI
 			info.QuotaUnit = l.QuotaUnit
 			info.ResetsAt = l.ResetsAt
 		}
-		if until, ok := c.resting[cfgModel.ID]; ok && now.Before(until) && info.Status == routing.ModelAvailable {
+		if until, ok := shared.resting[cfgModel.ID]; ok && info.Status == routing.ModelAvailable {
 			info.Status = routing.ModelLimited
 			info.ResetsAt = until
 		}
 		out = append(out, info)
 	}
 	return out, nil
+}
+
+// sharedView is one reading of the shared state.
+type sharedView struct {
+	queued  map[string]int
+	resting map[string]time.Time
+	records map[string]map[task.Difficulty]routing.TrackRecord
+}
+
+// readShared reads what the server processes know about the models.
+func (c *catalog) readShared(ctx context.Context, now time.Time) (sharedView, error) {
+	var v sharedView
+	var err error
+	if v.queued, err = c.shared.QueueSizes(ctx); err != nil {
+		return v, fmt.Errorf("%w: model queues: %v", task.ErrInternal, err)
+	}
+	if v.resting, err = c.shared.RestingModels(ctx, now); err != nil {
+		return v, fmt.Errorf("%w: resting models: %v", task.ErrInternal, err)
+	}
+	if v.records, err = c.shared.TrackRecords(ctx, now.Add(-trackRecordWindow), abandonedDetail); err != nil {
+		return v, fmt.Errorf("%w: track records: %v", task.ErrInternal, err)
+	}
+	return v, nil
 }
 
 // setModels replaces the configured models, in preference order.
@@ -106,30 +131,17 @@ func (c *catalog) setModels(models []ModelConfig) {
 	c.cfg.Models = append([]ModelConfig(nil), models...)
 }
 
-// rest makes every task skip a model until the given time.
-func (c *catalog) rest(id string, until time.Time) {
+// ofProvider returns the configured models of a provider.
+func (c *catalog) ofProvider(provider string) []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.resting[id] = until
-}
-
-// restProvider makes every task skip all models of a provider until the
-// given time.
-func (c *catalog) restProvider(provider string, until time.Time) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	var ids []string
 	for _, m := range c.cfg.Models {
 		if p, _ := splitModelID(m.ID); p == provider {
-			c.resting[m.ID] = until
+			ids = append(ids, m.ID)
 		}
 	}
-}
-
-// wake ends every rest, when the supervisor says quota is back.
-func (c *catalog) wake() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	clear(c.resting)
+	return ids
 }
 
 // has reports whether a model id is configured.
@@ -155,60 +167,4 @@ func (c *catalog) maxConcurrent(id string) int {
 		}
 	}
 	return 0
-}
-
-// acquire enters the queue of a model, honoring ctx and the
-// configured bound. It returns the release function, which also leaves the
-// model's running-task count.
-func (c *catalog) acquire(ctx context.Context, id string) (func(), error) {
-	c.enter(id)
-	release, err := c.acquireSlot(ctx, id)
-	if err != nil {
-		c.exit(id)
-		return nil, err
-	}
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			release()
-			c.exit(id)
-		})
-	}, nil
-}
-
-// acquireSlot takes one slot of the queue when bounded.
-func (c *catalog) acquireSlot(ctx context.Context, id string) (func(), error) {
-	limit := c.maxConcurrent(id)
-	if limit <= 0 {
-		return func() {}, nil
-	}
-	c.mu.Lock()
-	slot, ok := c.slots[id]
-	if !ok {
-		slot = make(chan struct{}, limit)
-		c.slots[id] = slot
-	}
-	c.mu.Unlock()
-	select {
-	case slot <- struct{}{}:
-		return func() { <-slot }, nil
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-}
-
-// enter counts one running task on a model.
-func (c *catalog) enter(id string) {
-	c.mu.Lock()
-	c.running[id]++
-	c.mu.Unlock()
-}
-
-// exit removes one running task from a model.
-func (c *catalog) exit(id string) {
-	c.mu.Lock()
-	if c.running[id] > 0 {
-		c.running[id]--
-	}
-	c.mu.Unlock()
 }

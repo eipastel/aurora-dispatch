@@ -65,6 +65,8 @@ Work from any model is welcome and you own the result. AI agents start from `AGE
 
 **Add a worker harness.** Implement the runner port in `internal/adapters/runner/<name>/`. Same rule: only the adapter and the composition root change.
 
+**Add an AI agent to `install`.** Implement the `Installer` port in `internal/adapters/installer/<name>/` and add it to the list in `cmd/aurora-dispatch`.
+
 **Add a storage backend.** Implement the store port in `internal/adapters/store/<name>/`.
 
 ## Releases and the changelog

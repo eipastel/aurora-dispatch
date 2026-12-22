@@ -1,0 +1,22 @@
+# aurora-dispatch
+
+> A local MCP server, written in Go, that lets an AI agent delegate tasks to workers on other AI models. It picks a model for each task, runs tasks in parallel, and continues a task on another model when one hits its limit.
+
+If a user asked you to install, set up, update or remove it, follow "Install". If you were asked to change its code, follow "Agent guide". Nothing else is needed to start.
+
+## Start here
+
+- [Install](https://raw.githubusercontent.com/eipastel/aurora-dispatch/main/docs/install-for-agents.md): step-by-step setup for AI agents, with checks and troubleshooting
+- [Usage](https://raw.githubusercontent.com/eipastel/aurora-dispatch/main/docs/usage-for-agents.md): how to delegate work well
+- [Agent guide](https://raw.githubusercontent.com/eipastel/aurora-dispatch/main/AGENTS.md): rules for contributing code
+
+## Reference
+
+- [MCP tools](https://raw.githubusercontent.com/eipastel/aurora-dispatch/main/docs/mcp-tools.md): every tool, its inputs, outputs and errors
+- [Architecture](https://raw.githubusercontent.com/eipastel/aurora-dispatch/main/docs/architecture.md): packages, ports and the task lifecycle
+- [README](https://raw.githubusercontent.com/eipastel/aurora-dispatch/main/README.md): configuration and local storage
+
+## Optional
+
+- [Decision records](https://github.com/eipastel/aurora-dispatch/tree/main/docs/adr): why things are the way they are
+- [Changelog](https://raw.githubusercontent.com/eipastel/aurora-dispatch/main/CHANGELOG.md)

@@ -216,7 +216,7 @@ func (r *Runner) command(ctx context.Context, spec core.RunnerSpec, lease Lease)
 	proc.Configure(cmd)
 	cmd.Env = append(os.Environ(),
 		"OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1",
-		"AURORA_TASK_ID="+spec.TaskID,
+		core.WorkerTaskEnv+"="+spec.TaskID,
 		"AURORA_WORKSPACE="+spec.Workspace,
 		"AURORA_CHECKPOINT_PATH="+core.PortablePath(spec.CheckpointPath),
 	)

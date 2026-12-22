@@ -165,7 +165,7 @@ func (r *Runner) command(ctx context.Context, spec core.RunnerSpec) *exec.Cmd {
 	)
 	cmd.Dir = spec.Workspace
 	cmd.Env = append(os.Environ(),
-		"AURORA_TASK_ID="+spec.TaskID,
+		core.WorkerTaskEnv+"="+spec.TaskID,
 		"AURORA_WORKSPACE="+spec.Workspace,
 		"AURORA_CHECKPOINT_PATH="+core.PortablePath(spec.CheckpointPath),
 	)
