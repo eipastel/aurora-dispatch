@@ -228,7 +228,9 @@ func (p *planSink) SetPlans(plans []usageplan.Plan) { p.plans = plans }
 // own server on the same file.
 func TestParallelChangesKeepEveryModel(t *testing.T) {
 	h := newHarness(t)
-	other := New(h.svc.deps)
+	deps := h.svc.deps
+	deps.Engine, deps.Claude = &fakeEngine{}, &fakeClaude{}
+	other := New(deps)
 	ids, err := h.svc.deps.Harness(context.Background())
 	if err != nil {
 		t.Fatal(err)
