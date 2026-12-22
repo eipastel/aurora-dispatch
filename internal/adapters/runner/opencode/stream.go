@@ -49,9 +49,14 @@ type streamEvent struct {
 		Text  string  `json:"text"`
 		Cost  float64 `json:"cost"`
 		State *struct {
-			Status string          `json:"status"`
-			Input  json.RawMessage `json:"input"`
-			Output string          `json:"output"`
+			Status   string          `json:"status"`
+			Input    json.RawMessage `json:"input"`
+			Output   string          `json:"output"`
+			Metadata struct {
+				Metadata struct {
+					Files []patchedFile `json:"files"`
+				} `json:"metadata"`
+			} `json:"metadata"`
 		} `json:"state"`
 		Tokens *struct {
 			Input     int64 `json:"input"`

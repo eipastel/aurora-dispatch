@@ -18,15 +18,28 @@ type toolInput struct {
 	NewString string `json:"newString"`
 }
 
+// patchedFile is one file a patch tool call changed.
+type patchedFile struct {
+	File   string `json:"file"`
+	Patch  string `json:"patch"`
+	Status string `json:"status"`
+}
+
 // consumeTool records file changes the harness tool events expose. Only the
-// write and edit tools carry enough information; other tools are ignored,
-// which makes the tracking best effort.
+// write, edit and patch tools carry enough information; other tools are
+// ignored, which makes the tracking best effort. A failed call changed
+// nothing.
 func (s *stream) consumeTool(ev streamEvent) {
-	if ev.Part == nil || ev.Part.State == nil {
+	if ev.Part == nil || ev.Part.State == nil || ev.Part.State.Status == "error" {
 		return
 	}
 	switch ev.Part.Tool {
 	case "write", "edit":
+	case "patch":
+		for _, f := range ev.Part.State.Metadata.Metadata.Files {
+			s.consumePatch(f)
+		}
+		return
 	default:
 		return
 	}
@@ -44,9 +57,45 @@ func (s *stream) consumeTool(ev streamEvent) {
 	}
 	s.files = append(s.files, task.FileChange{Path: rel, Change: kind})
 	s.diffs = append(s.diffs, toolDiff(ev.Part.Tool, rel, in))
-	if in.Content != "" {
+	if ev.Part.Tool == "edit" {
+		// What an earlier write left is no longer the content of the file.
+		delete(s.contents, rel)
+	} else if in.Content != "" {
 		s.contents[rel] = in.Content
 	}
+}
+
+// consumePatch records one file of a patch call.
+func (s *stream) consumePatch(f patchedFile) {
+	header, hunks, _ := strings.Cut(f.Patch, "\n@@")
+	path := f.File
+	// The header names the absolute path; the file field may be relative to
+	// a folder other than the workspace.
+	first, _, _ := strings.Cut(header, "\n")
+	if abs, ok := strings.CutPrefix(first, "Index: "); ok && filepath.IsAbs(abs) {
+		path = abs
+	} else if !filepath.IsAbs(path) {
+		path = filepath.Join(s.root, path)
+	}
+	rel := s.relative(path)
+	if rel == "" {
+		return
+	}
+	kind := task.ChangeModified
+	switch f.Status {
+	case "added":
+		kind = task.ChangeAdded
+	case "deleted":
+		kind = task.ChangeDeleted
+	}
+	// What an earlier write left is no longer the content of the file.
+	delete(s.contents, rel)
+	s.files = append(s.files, task.FileChange{Path: rel, Change: kind})
+	diff := fmt.Sprintf("diff --git a/%s b/%s\n", rel, rel)
+	if hunks != "" {
+		diff += "@@" + hunks
+	}
+	s.diffs = append(s.diffs, diff)
 }
 
 // relative shortens an absolute tool path against the workspace root,

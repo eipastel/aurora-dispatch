@@ -25,7 +25,10 @@ workspace could take Aurora's config for the original and leave it behind.
   stale.
 - `Runner.RestoreAbandoned` restores every workspace whose holders are all
   dead. A later acquire of the same workspace does the same.
-- A release at the end of a run restores unconditionally, as before. A
+- A release at the end of a run restores the originals, as before. A file
+  edited meanwhile is first copied to `<hash>.kept-<time>`, and the task's
+  summary names that folder: the edit was made on top of Aurora's own config,
+  so it cannot simply stay. A
   restore of an abandoned backup may happen long after the run, so a file
   that holds neither Aurora's config nor the original is left as it is, and
   the backup folder is renamed to `<hash>.kept-<time>` instead of deleted.

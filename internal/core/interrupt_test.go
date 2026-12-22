@@ -27,7 +27,8 @@ func (interruptedRunner) Run(ctx context.Context, spec core.RunnerSpec) (core.Ou
 	<-ctx.Done()
 	return core.Outcome{
 		Status: core.OutcomeFailed, FilesChanged: []task.FileChange{{Path: "first.txt", Change: "added"}},
-		Diff: "first diff", Usage: task.Usage{InputTokens: 7},
+		Documents: []task.Document{{Path: "first.txt", Content: "1"}},
+		Diff:      "first diff", Usage: task.Usage{InputTokens: 7},
 	}, nil
 }
 
@@ -94,7 +95,7 @@ func TestResumeContinuesAnInterruptedTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.FilesChanged) != 2 || !strings.Contains(result.Diff, "first diff") || !strings.Contains(result.Diff, "second diff") {
+	if len(result.FilesChanged) != 2 || len(result.Documents) != 1 || !strings.Contains(result.Diff, "first diff") || !strings.Contains(result.Diff, "second diff") {
 		t.Errorf("result misses work: %+v", result)
 	}
 	if len(result.Usage) != 1 || result.Usage[0].InputTokens != 12 {

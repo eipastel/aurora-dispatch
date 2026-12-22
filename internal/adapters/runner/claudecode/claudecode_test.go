@@ -2,6 +2,7 @@ package claudecode
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,12 +47,42 @@ func run(t *testing.T, mode string, obs UsageObserver) core.Outcome {
 	r := New(Config{Binary: fakeBinary(t), Accounts: map[string]string{"claude-friend": ""}, Observer: obs, Timeout: 30 * time.Second}, nil)
 	out, err := r.Run(context.Background(), core.RunnerSpec{
 		TaskID: "t1", Model: "claude-friend/claude-sonnet-5-5", Workspace: ws, Prompt: "do it",
-		CheckpointPath: filepath.Join(t.TempDir(), "cp.json"),
+		CheckpointPath: filepath.Join(t.TempDir(), "cp.json"), RunDir: t.TempDir(),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return out
+}
+
+// npm installs claude as a .cmd on Windows, which cuts an argument at the
+// first line break and drops the ones after it.
+func TestInstructionsAndFlagsSurviveACmdShim(t *testing.T) {
+	bin := fakeBinary(t)
+	if runtime.GOOS == "windows" {
+		shim := filepath.Join(t.TempDir(), "claude.cmd")
+		if err := os.WriteFile(shim, []byte("@\""+bin+"\" %*\r\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		bin = shim
+	}
+	t.Setenv("FAKE_MODE", "args")
+	r := New(Config{Binary: bin, Accounts: map[string]string{"c": ""}, Timeout: 30 * time.Second}, nil)
+	out, err := r.Run(context.Background(), core.RunnerSpec{
+		TaskID: "t1", Model: "c/m", Workspace: t.TempDir(), RunDir: t.TempDir(), Prompt: "do it",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt, flags, _ := strings.Cut(out.Summary, "|")
+	if prompt != fmt.Sprint(len(core.WorkerInstructions)) {
+		t.Errorf("instructions arrived with %s bytes, want %d (%s)", prompt, len(core.WorkerInstructions), out.Detail)
+	}
+	for _, flag := range []string{"--permission-mode bypassPermissions", "--strict-mcp-config", "--disable-slash-commands"} {
+		if !strings.Contains(flags, flag) {
+			t.Errorf("flag %s is missing from %s", flag, flags)
+		}
+	}
 }
 
 func TestRunParsesFilesUsageAndSummary(t *testing.T) {

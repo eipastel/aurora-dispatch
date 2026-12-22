@@ -57,7 +57,7 @@ func (e *Engine) earlierAttempts(ctx context.Context, id string) (*attemptState,
 	if err != nil {
 		return nil, err
 	}
-	st := &attemptState{files: bundle.FilesChanged, usage: usage}
+	st := &attemptState{files: bundle.FilesChanged, docs: bundle.Documents, usage: usage}
 	if bundle.Diff != "" {
 		st.diffs = []string{bundle.Diff}
 	}

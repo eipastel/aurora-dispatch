@@ -64,6 +64,9 @@ type Outcome struct {
 	Summary string
 	// Detail carries error information when the execution failed.
 	Detail string
+	// Notes are what the runner itself has to tell the supervisor, whatever
+	// the outcome.
+	Notes []string
 	// FilesChanged lists the files the worker changed, as reported by the
 	// harness tool events. Best effort: see docs/mcp-tools.md.
 	FilesChanged []task.FileChange

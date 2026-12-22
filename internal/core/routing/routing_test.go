@@ -61,6 +61,28 @@ func TestSelectAboveAndBelowRanges(t *testing.T) {
 	}
 }
 
+func TestSelectNearestRange(t *testing.T) {
+	model := func(id, low, high string) ModelInfo {
+		return ModelInfo{ID: id, Status: ModelAvailable, DifficultyRange: DifficultyRange{Min: low, Max: high}}
+	}
+	strong, light := model("strong/b", "hard", "critical"), model("light/a", "easy", "medium")
+	tests := []struct {
+		name       string
+		models     []ModelInfo
+		difficulty task.Difficulty
+		want       string
+	}{
+		{"below every range", []ModelInfo{strong, light}, task.DifficultyTrivial, "light/a"},
+		{"above every range", []ModelInfo{light, model("mid/c", "medium", "hard")}, task.DifficultyCritical, "mid/c"},
+		{"gap, equally near", []ModelInfo{model("low/d", "trivial", "easy"), strong}, task.DifficultyMedium, "strong/b"},
+	}
+	for _, tt := range tests {
+		if got, err := Select(tt.models, tt.difficulty, "", nil); err != nil || got.ID != tt.want {
+			t.Errorf("%s: got %s, %v; want %s", tt.name, got.ID, err, tt.want)
+		}
+	}
+}
+
 func TestSelectForced(t *testing.T) {
 	models := []ModelInfo{
 		{ID: "cheap/a", Status: ModelAvailable, DifficultyRange: DifficultyRange{Min: "trivial", Max: "easy"}},

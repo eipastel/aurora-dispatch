@@ -46,10 +46,14 @@ type event struct {
 
 // block is one content block of an assistant message.
 type block struct {
-	Type  string `json:"type"`
-	Text  string `json:"text"`
-	Name  string `json:"name"`
-	Input struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+	Name string `json:"name"`
+	// ID names a tool call; CallID and IsError belong to its result.
+	ID      string `json:"id"`
+	CallID  string `json:"tool_use_id"`
+	IsError bool   `json:"is_error"`
+	Input   struct {
 		FilePath string `json:"file_path"`
 		Content  string `json:"content"`
 	} `json:"input"`
@@ -71,13 +75,15 @@ type stream struct {
 	capReason string
 	changes   []task.FileChange
 	contents  map[string]string
+	// calls holds the file changes whose result has not arrived yet.
+	calls map[string]block
 	// skipped is told the size of each event line too long to read.
 	skipped func(size int)
 }
 
 // newStream returns a stream for the given workspace root.
 func newStream(provider, root string, observer UsageObserver, cancel func()) *stream {
-	return &stream{provider: provider, root: root, observer: observer, cancel: cancel, contents: map[string]string{}, skipped: func(int) {}}
+	return &stream{provider: provider, root: root, observer: observer, cancel: cancel, contents: map[string]string{}, calls: map[string]block{}, skipped: func(int) {}}
 }
 
 // maxLineBytes bounds one event line kept in memory.
@@ -98,7 +104,18 @@ func (s *stream) handle(ev event) {
 	switch ev.Type {
 	case "assistant":
 		for _, b := range ev.Message.Content {
-			s.tool(b)
+			if b.Type == "tool_use" && b.Input.FilePath != "" {
+				s.calls[b.ID] = b
+			}
+		}
+	case "user":
+		for _, b := range ev.Message.Content {
+			if call, ok := s.calls[b.CallID]; ok && b.Type == "tool_result" {
+				delete(s.calls, b.CallID)
+				if !b.IsError {
+					s.tool(call)
+				}
+			}
 		}
 	case "rate_limit_event":
 		s.limit(ev)
@@ -135,11 +152,8 @@ func (s *stream) limit(ev event) {
 	}
 }
 
-// tool records the files a write or edit tool touched.
+// tool records the file a successful write or edit call touched.
 func (s *stream) tool(b block) {
-	if b.Type != "tool_use" || b.Input.FilePath == "" {
-		return
-	}
 	rel := s.relative(b.Input.FilePath)
 	if rel == "" {
 		return
@@ -149,6 +163,8 @@ func (s *stream) tool(b block) {
 		s.contents[rel] = b.Input.Content
 		s.changes = mergeChange(s.changes, rel, task.ChangeAdded)
 	case "Edit", "MultiEdit", "NotebookEdit":
+		// What an earlier write left is no longer the content of the file.
+		delete(s.contents, rel)
 		s.changes = mergeChange(s.changes, rel, task.ChangeModified)
 	}
 }

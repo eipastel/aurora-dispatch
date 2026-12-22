@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/eipastel/aurora-dispatch/internal/core/handoff"
@@ -12,7 +13,11 @@ import (
 type attemptState struct {
 	files []task.FileChange
 	diffs []string
+	docs  []task.Document
+	notes []string
 	usage []task.Usage
+	// message is the last final message of a worker, without its status line.
+	message string
 }
 
 // loopState carries the attempt-loop memory between cycles.
@@ -86,15 +91,20 @@ func (e *Engine) step(ctx context.Context, lt *liveTask, t *task.Task, st *attem
 		e.recordUsage(ctx, (*t).ID, outcome)
 		st.usage = append(st.usage, outcome.Usage)
 	}
+	st.notes = append(st.notes, outcome.Notes...)
 	st.files = mergeChanges(st.files, outcome.FilesChanged)
 	if outcome.Diff != "" {
 		st.diffs = append(st.diffs, outcome.Diff)
 	}
+	st.docs = mergeDocuments(st.docs, outcome.Documents)
+	clean, incomplete, reason := splitStatus(outcome.Summary)
+	outcome.Summary = clean
+	if clean != "" {
+		st.message = clean
+	}
 
 	switch outcome.Status {
 	case OutcomeCompleted:
-		clean, incomplete, reason := splitStatus(outcome.Summary)
-		outcome.Summary = clean
 		if incomplete {
 			detail := "the worker reported it could not finish the task"
 			if reason != "" {
@@ -206,6 +216,19 @@ func mergeChanges(current []task.FileChange, added []task.FileChange) []task.Fil
 		if !replaced {
 			merged = append(merged, c)
 		}
+	}
+	return merged
+}
+
+// mergeDocuments keeps the latest content of every path.
+func mergeDocuments(current, added []task.Document) []task.Document {
+	merged := slices.Clone(current)
+	for _, d := range added {
+		if i := slices.IndexFunc(merged, func(m task.Document) bool { return m.Path == d.Path }); i >= 0 {
+			merged[i] = d
+			continue
+		}
+		merged = append(merged, d)
 	}
 	return merged
 }

@@ -110,11 +110,15 @@ func resolve(args []string) (Context, *argScanner, []string, error) {
 	if err != nil {
 		return Context{}, nil, nil, err
 	}
-	cfg, err := platform.Load(scanner.value("config", ""))
+	stateDir := scanner.value("state-dir", "")
+	configPath, err := platform.ConfigPath(scanner.value("config", ""), stateDir)
 	if err != nil {
 		return Context{}, nil, nil, err
 	}
-	stateDir := scanner.value("state-dir", "")
+	cfg, err := platform.Load(configPath)
+	if err != nil {
+		return Context{}, nil, nil, err
+	}
 	if stateDir != "" {
 		cfg.StateDir = stateDir
 	}
@@ -124,10 +128,6 @@ func resolve(args []string) (Context, *argScanner, []string, error) {
 			return Context{}, nil, nil, err
 		}
 		cfg.StateDir = dir
-	}
-	configPath := scanner.value("config", "")
-	if configPath == "" {
-		configPath = platform.NewLayout(cfg.StateDir).ConfigFile()
 	}
 	return Context{
 		Config:     cfg,

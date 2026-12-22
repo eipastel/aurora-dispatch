@@ -25,3 +25,12 @@ func Configure(cmd *exec.Cmd) {
 	cmd.Cancel = func() error { return killTree(cmd) }
 	cmd.WaitDelay = WaitDelay
 }
+
+// family is every process of a worker's group, which outlives the worker.
+type family struct{ group int }
+
+func follow(cmd *exec.Cmd) family { return family{group: cmd.Process.Pid} }
+
+func (f family) kill() { _ = syscall.Kill(-f.group, syscall.SIGKILL) }
+
+func (f family) close() {}
