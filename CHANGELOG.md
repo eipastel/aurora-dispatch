@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-22
+
+After updating, open new agent sessions before you add a manual model: a session that was already open ignores `manual`, can still route tasks to that model, and may drop the setting when it saves the configuration.
+
 ### Added
 
 - A model can be `manual` (`add_model`, or `models add --manual`): the router never picks it, not even when every other model is at its limit, and it runs only the tasks that force it with `model`.
@@ -156,7 +160,8 @@ First public release.
 - A final provider error event (for example a free tier running out) is recognised as a limit and handed off, and any other error explains the failure.
 - Protected paths are read-only for workers, not off limits.
 
-[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.4...v0.1.5
