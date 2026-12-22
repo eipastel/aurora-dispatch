@@ -29,6 +29,7 @@ type submitTaskOut struct {
 	EstimatedDifficulty string `json:"estimated_difficulty"`
 	Model               string `json:"model"`
 	NextStep            string `json:"next_step"`
+	UpdateNotice        string `json:"update_notice,omitempty"`
 }
 
 // submitTask creates a task and returns immediately.
@@ -55,6 +56,7 @@ func (s *Server) submitTask(ctx context.Context, _ *mcp.CallToolRequest, in subm
 		EstimatedDifficulty: string(t.EstimatedDifficulty),
 		Model:               t.Model,
 		NextStep:            submitNextStep,
+		UpdateNotice:        s.updateNotice(ctx),
 	}, nil
 }
 

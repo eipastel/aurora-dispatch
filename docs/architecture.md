@@ -21,6 +21,7 @@ internal/
     history/              standardized task history writer
     scratch/              runtime directory and cleanup
     credentials/          API key pool
+    installed/            notices that the server's binary was updated
     usagecap/             subscription usage and hard caps
   setup/                  configuration changes while the server runs
   usageplan/              usage in each provider's billing terms

@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/eipastel/aurora-dispatch/internal/adapters/credentials"
 	"github.com/eipastel/aurora-dispatch/internal/adapters/history"
+	"github.com/eipastel/aurora-dispatch/internal/adapters/installed"
 	auroramcp "github.com/eipastel/aurora-dispatch/internal/adapters/mcp"
 	"github.com/eipastel/aurora-dispatch/internal/adapters/provider/static"
 	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/claudecode"
@@ -104,8 +106,15 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 // run serves MCP on the transport until it closes or ctx ends, then stops
 // maintenance, the engine and the store, in that order.
 func (a *app) run(ctx context.Context, transport mcp.Transport) error {
-	server := auroramcp.New(a.engine, a.logger, auroramcp.WithConfigurator(a.service),
-		auroramcp.WithUsageExplainer(a.plans), auroramcp.WithVersion(version))
+	opts := []auroramcp.Option{
+		auroramcp.WithConfigurator(a.service), auroramcp.WithUsageExplainer(a.plans), auroramcp.WithVersion(version),
+	}
+	if path, err := os.Executable(); err != nil {
+		a.logger.Warn("updates will not be noticed", "error", err)
+	} else {
+		opts = append(opts, auroramcp.WithInstalledVersion(installed.New(path, version)))
+	}
+	server := auroramcp.New(a.engine, a.logger, opts...)
 	stopMaintenance := startMaintenance(ctx, maintenanceInterval, a.logger, a.maintenanceSteps()...)
 	err := server.Run(ctx, transport)
 	stopMaintenance()

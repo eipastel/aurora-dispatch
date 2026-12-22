@@ -35,6 +35,8 @@ type Server struct {
 	usage UsageExplainer
 	// version is reported to MCP clients.
 	version string
+	// installed notices an update of the binary; nil never does.
+	installed InstalledVersion
 }
 
 // New creates the MCP server and registers every tool of the contract.
