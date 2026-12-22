@@ -16,8 +16,12 @@ import (
 // implement it per service; the actual model calls are made by the runner's
 // harness, not by aurora-dispatch.
 type Provider interface {
-	// Models reports the models this provider offers and their status.
+	// Models reports the models this provider offers and their status. It
+	// may wait for that status to be checked: routing relies on it.
 	Models(ctx context.Context) ([]routing.ModelInfo, error)
+	// LastKnownModels is Models for listings: it answers at once with what
+	// is already known, and a status never checked is ModelChecking.
+	LastKnownModels(ctx context.Context) ([]routing.ModelInfo, error)
 }
 
 // WorkerTaskEnv is the environment variable that carries the task id into a

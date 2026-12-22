@@ -144,3 +144,11 @@ func TestLoadIgnoresRemovedFields(t *testing.T) {
 		t.Errorf("opencode = %+v, err = %v", cfg.OpenCode, err)
 	}
 }
+
+func TestValidateRefusesACheckingModel(t *testing.T) {
+	cfg := Default()
+	cfg.Models = []ModelFile{{ID: "a/b", Min: "trivial", Max: "easy", Status: "checking"}}
+	if err := cfg.Validate(); err == nil {
+		t.Error("checking is not a status that can be declared")
+	}
+}

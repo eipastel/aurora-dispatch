@@ -25,7 +25,7 @@ import (
 type Engine interface {
 	// SetModels replaces the configured models.
 	SetModels(models []core.ModelConfig)
-	// Models lists the configured models with their live status.
+	// Models lists the configured models with their last known status.
 	Models(ctx context.Context) ([]routing.ModelInfo, error)
 }
 

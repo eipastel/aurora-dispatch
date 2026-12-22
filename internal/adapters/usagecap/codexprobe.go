@@ -91,6 +91,7 @@ func (s *CodexProbeSource) runBinary(ctx context.Context) ([]byte, error) {
 	defer func() { _ = os.RemoveAll(dir) }()
 	cmd := exec.CommandContext(ctx, bin, "exec", "--json", "--skip-git-repo-check", "-s", "read-only", "-C", dir, "Reply ok")
 	cmd.Dir = dir
+	cmd.WaitDelay = pipeWait
 	return cmd.Output()
 }
 

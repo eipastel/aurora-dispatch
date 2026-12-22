@@ -11,7 +11,7 @@ import (
 type ModelStatus struct {
 	// ID is <provider>/<model>.
 	ID string
-	// Status is available, limited, capped or unavailable.
+	// Status is available, limited, capped, unavailable or checking.
 	Status string
 	// Min and Max are the difficulty bounds.
 	Min, Max string
@@ -38,6 +38,8 @@ type AccountStatus struct {
 	SessionPercent, WeeklyPercent float64
 	// BlockedReason is why the account is blocked, empty when it is usable.
 	BlockedReason string
+	// Checking tells that the usage is being read right now.
+	Checking bool
 }
 
 // Status is the picture of the whole setup.
@@ -52,7 +54,8 @@ type Status struct {
 	Accounts []AccountStatus
 }
 
-// Status reports the configured models, keys and caps with live state.
+// Status reports the configured models, keys and caps with their last known
+// state. It answers at once; missing usage is read in the background.
 func (s *Service) Status(ctx context.Context) (Status, error) {
 	cfg, err := platform.Load(s.deps.ConfigPath)
 	if err != nil {
@@ -72,13 +75,12 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	}
 	for _, provider := range sortedKeys(cfg.Accounts) {
 		a := cfg.Accounts[provider]
-		s.deps.Guard.Allowed(provider)
-		reading, known, reason := s.deps.Guard.State(provider)
+		view := s.deps.Guard.Peek(provider)
 		out.Accounts = append(out.Accounts, AccountStatus{
 			Provider: provider, Type: a.Type,
 			SessionCap: a.Limits.SessionPercent, WeeklyCap: a.Limits.WeeklyPercent,
-			UsageKnown: known, SessionPercent: reading.SessionPercent, WeeklyPercent: reading.WeeklyPercent,
-			BlockedReason: reason,
+			UsageKnown: view.Known, SessionPercent: view.Reading.SessionPercent, WeeklyPercent: view.Reading.WeeklyPercent,
+			BlockedReason: view.Reason, Checking: view.Checking,
 		})
 	}
 	return out, nil

@@ -24,21 +24,30 @@ type Declared struct {
 type Provider struct {
 	mu       sync.RWMutex
 	models   []Declared
-	restrict func(provider string) routing.ModelStatus
+	restrict Restriction
+	// lastKnown is restrict without waiting, for listings.
+	lastKnown Restriction
 }
+
+// Restriction says why a provider cannot be used, or "" when it can.
+type Restriction func(provider string) routing.ModelStatus
 
 // New returns a provider reporting the given models with their statuses.
 // Empty statuses become available.
 func New(models ...Declared) *Provider {
-	return NewWithRestriction(nil, models...)
+	return NewWithRestriction(nil, nil, models...)
 }
 
 // NewWithRestriction is New with a check on the model's provider: a model
 // whose provider reports a restriction (limited or capped) is listed with
 // that status, so the router skips it until the restriction ends. A nil check
-// or an empty status means unrestricted.
-func NewWithRestriction(restrict func(provider string) routing.ModelStatus, models ...Declared) *Provider {
-	return &Provider{models: normalize(models), restrict: restrict}
+// or an empty status means unrestricted. lastKnown answers the same without
+// waiting; nil means restrict already does.
+func NewWithRestriction(restrict, lastKnown Restriction, models ...Declared) *Provider {
+	if lastKnown == nil {
+		lastKnown = restrict
+	}
+	return &Provider{models: normalize(models), restrict: restrict, lastKnown: lastKnown}
 }
 
 // normalize fills the default status of every declared model.
@@ -65,13 +74,23 @@ func (p *Provider) Set(models ...Declared) {
 // Models implements the provider port: every configured model is reported
 // with its configured status; the catalog fills the difficulty range.
 func (p *Provider) Models(_ context.Context) ([]routing.ModelInfo, error) {
+	return p.report(p.restrict), nil
+}
+
+// LastKnownModels implements the provider port without waiting.
+func (p *Provider) LastKnownModels(_ context.Context) ([]routing.ModelInfo, error) {
+	return p.report(p.lastKnown), nil
+}
+
+// report lists the declared models under a restriction.
+func (p *Provider) report(restrict Restriction) []routing.ModelInfo {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	out := make([]routing.ModelInfo, 0, len(p.models))
 	for _, m := range p.models {
 		status := m.Status
-		if status == routing.ModelAvailable && p.restrict != nil {
-			if restricted := p.restrict(providerOf(m.ID)); restricted != "" {
+		if status == routing.ModelAvailable && restrict != nil {
+			if restricted := restrict(providerOf(m.ID)); restricted != "" {
 				status = restricted
 			}
 		}
@@ -80,7 +99,7 @@ func (p *Provider) Models(_ context.Context) ([]routing.ModelInfo, error) {
 			Status: status,
 		})
 	}
-	return out, nil
+	return out
 }
 
 // providerOf returns the provider part of a <provider>/<model> id.

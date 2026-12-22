@@ -48,7 +48,7 @@ type Option func(*Server)
 func (s *Server) registerSetupTools() {
 	mcp.AddTool(s.srv, &mcp.Tool{
 		Name:        "setup_status",
-		Description: "Show how aurora-dispatch is set up: models in preference order with their status (available, limited, capped), provider key pools and capped accounts with their current usage. Call it first when asked to connect or fix models.",
+		Description: "Show how aurora-dispatch is set up: models in preference order with their status (available, limited, capped, unavailable, checking), provider key pools and capped accounts with their last known usage. It answers at once: checking means the usage is being read, so call again shortly if you need the figure. Call it first when asked to connect or fix models.",
 	}, s.setupStatus)
 	mcp.AddTool(s.srv, &mcp.Tool{
 		Name:        "discover_models",
@@ -133,6 +133,7 @@ type statusAccount struct {
 	SessionPercent float64 `json:"session_percent,omitempty"`
 	WeeklyPercent  float64 `json:"weekly_percent,omitempty"`
 	Blocked        string  `json:"blocked_reason,omitempty"`
+	Checking       bool    `json:"checking,omitempty"`
 }
 
 // setupStatus reports the whole setup.
@@ -149,7 +150,7 @@ func (s *Server) setupStatus(ctx context.Context, _ *mcp.CallToolRequest, _ empt
 		out.Credentials = append(out.Credentials, statusKeys{Provider: c.Provider, Env: c.Env, Keys: c.Keys, Resting: c.Resting})
 	}
 	for _, a := range st.Accounts {
-		sa := statusAccount{Provider: a.Provider, Type: a.Type, SessionCap: a.SessionCap, WeeklyCap: a.WeeklyCap, Blocked: a.BlockedReason}
+		sa := statusAccount{Provider: a.Provider, Type: a.Type, SessionCap: a.SessionCap, WeeklyCap: a.WeeklyCap, Blocked: a.BlockedReason, Checking: a.Checking}
 		if a.UsageKnown {
 			sa.SessionPercent, sa.WeeklyPercent = a.SessionPercent, a.WeeklyPercent
 		}

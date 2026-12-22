@@ -163,9 +163,10 @@ func (e *Engine) SetModels(models []ModelConfig) {
 	e.cat.setModels(models)
 }
 
-// Models lists every configured model with live status and running counts.
+// Models lists every configured model with its last known status and running
+// counts, at once. Routing decisions use the checked status instead.
 func (e *Engine) Models(ctx context.Context) ([]routing.ModelInfo, error) {
-	return e.cat.snapshot(ctx, e.now())
+	return e.cat.lastKnown(ctx, e.now())
 }
 
 // TaskUsage returns the usage entries recorded for one task, per attempt.

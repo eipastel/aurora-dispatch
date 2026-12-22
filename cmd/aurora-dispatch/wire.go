@@ -41,6 +41,7 @@ type app struct {
 	engine  *core.Engine
 	service *setup.Service
 	plans   *usageplan.Service
+	guard   *usagecap.Guard
 	// restore puts back workspace files a stopped process left replaced.
 	restore maintenanceStep
 }
@@ -52,11 +53,27 @@ type limits struct {
 	plans *usageplan.Service
 }
 
-// restriction implements the check of the static provider.
+// restriction implements the check of the static provider. It waits for the
+// account usage to be read, so routing never risks a cap.
 func (l limits) restriction(provider string) routing.ModelStatus {
 	switch {
 	case !l.guard.Allowed(provider), !l.plans.Allowed(provider):
 		return routing.ModelCapped
+	case !l.pool.Available(provider):
+		return routing.ModelLimited
+	}
+	return ""
+}
+
+// lastKnownRestriction is restriction for listings: it answers at once and
+// leaves a needed usage reading running in the background.
+func (l limits) lastKnownRestriction(provider string) routing.ModelStatus {
+	view := l.guard.Peek(provider)
+	switch {
+	case view.Reason != "", !l.plans.Allowed(provider):
+		return routing.ModelCapped
+	case view.Unread:
+		return routing.ModelChecking
 	case !l.pool.Available(provider):
 		return routing.ModelLimited
 	}
@@ -75,7 +92,7 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 		guard: usagecap.New(0, nil, logger),
 		plans: usageplan.New(nil, nil),
 	}
-	provider := static.NewWithRestriction(l.restriction)
+	provider := static.NewWithRestriction(l.restriction, l.lastKnownRestriction)
 	claude := claudecode.New(claudecode.Config{
 		Observer:     guardObserver{guard: l.guard},
 		Timeout:      time.Duration(cfg.OpenCode.TaskTimeoutSeconds) * time.Second,
@@ -104,11 +121,12 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 	})
 	service.Apply(cfg)
 	return &app{cfg: cfg, layout: layout, logger: logger, store: store,
-		engine: engine, service: service, plans: l.plans, restore: restore}, nil
+		engine: engine, service: service, plans: l.plans, guard: l.guard, restore: restore}, nil
 }
 
 // run serves MCP on the transport until it closes or ctx ends, then stops
-// maintenance, the engine and the store, in that order.
+// maintenance, the background usage reads, the engine and the store, in that
+// order.
 func (a *app) run(ctx context.Context, transport mcp.Transport) error {
 	opts := []auroramcp.Option{
 		auroramcp.WithConfigurator(a.service), auroramcp.WithUsageExplainer(a.plans), auroramcp.WithVersion(version),
@@ -122,6 +140,7 @@ func (a *app) run(ctx context.Context, transport mcp.Transport) error {
 	stopMaintenance := startMaintenance(ctx, maintenanceInterval, a.logger, a.maintenanceSteps()...)
 	err := server.Run(ctx, transport)
 	stopMaintenance()
+	a.guard.Close()
 	// Give running tasks a moment to finish their cleanup before exiting:
 	// a hard exit without it is what leaked run directories in the past.
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)

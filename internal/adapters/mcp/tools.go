@@ -43,7 +43,7 @@ func (s *Server) registerTools() {
 
 	mcp.AddTool(s.srv, &mcp.Tool{
 		Name:        "list_models",
-		Description: "Return every configured model with status, quota and running task counts.",
+		Description: "Return every configured model with status, quota and running task counts. It answers at once with the last known status; checking means the account usage is being read, so call again shortly if you need the figure.",
 	}, s.listModels)
 
 	mcp.AddTool(s.srv, &mcp.Tool{

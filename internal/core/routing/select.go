@@ -57,7 +57,7 @@ func usable(models []ModelInfo, excluded map[string]bool) []ModelInfo {
 		if excluded[m.ID] {
 			continue
 		}
-		if m.Status == ModelLimited || m.Status == ModelUnavailable || m.Status == ModelCapped {
+		if m.Status == ModelLimited || m.Status == ModelUnavailable || m.Status == ModelCapped || m.Status == ModelChecking {
 			continue
 		}
 		out = append(out, m)
