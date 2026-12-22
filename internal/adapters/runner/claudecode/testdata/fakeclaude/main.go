@@ -33,6 +33,12 @@ func main() {
 	case "limit":
 		fmt.Println(`{"type":"result","subtype":"success","is_error":true,"result":"You've hit your usage limit for this window","num_turns":1,"usage":{"input_tokens":3,"output_tokens":1}}`)
 		os.Exit(1)
+	case "api-error":
+		fmt.Println(`{"type":"result","subtype":"success","is_error":true,"result":"API Error: 500 {\"type\":\"api_error\"}","num_turns":1}`)
+		os.Exit(1)
+	case "bad-request":
+		fmt.Println(`{"type":"result","subtype":"success","is_error":true,"result":"API Error: 400 prompt is too long","num_turns":1}`)
+		os.Exit(1)
 	default:
 		fmt.Printf(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Write","id":"t1","input":{"file_path":%q,"content":"hello"}}]}}`+"\n", filepath.ToSlash(file))
 		fmt.Println(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}`)
