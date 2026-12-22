@@ -81,7 +81,7 @@ func NewEngine(cfg Config, store Store, scratch Scratch, runner Runner, provider
 		scratch:   scratch,
 		runner:    runner,
 		estimator: routing.NewHeuristicEstimator(),
-		cat:       newCatalog(cfg, providers),
+		cat:       newCatalog(cfg, providers, store),
 		logger:    logger,
 		now:       time.Now,
 		live:      make(map[string]*liveTask),

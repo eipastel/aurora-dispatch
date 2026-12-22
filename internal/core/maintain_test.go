@@ -136,17 +136,6 @@ func TestMaintainWaitsADayWithoutHeartbeat(t *testing.T) {
 	}
 }
 
-func TestCancelOfAnotherServersTaskSaysSo(t *testing.T) {
-	store, base := memory.New(), runsDir(t)
-	owner := server(t, store, base, time.Hour)
-	tk := submit(t, owner, nil)
-	waitState(t, owner, tk.ID, task.StateRunning)
-	_, err := server(t, store, base, time.Hour).Cancel(context.Background(), tk.ID)
-	if task.CodeOf(err) != "invalid_state" || !strings.Contains(err.Error(), "another aurora-dispatch server") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
 // countingStore counts the checkpoint lookups.
 type countingStore struct {
 	*memory.Store
@@ -176,7 +165,7 @@ func TestFinishedTasksKeepProgressWithoutCheckpoints(t *testing.T) {
 		t.Error("checkpoints of a finished task should be purged")
 	}
 	store.lookups.Store(0)
-	tasks, err := e.List(ctx, "")
+	tasks, _, err := e.List(ctx, "", 10)
 	if err != nil || len(tasks) != 1 || tasks[0].Progress != "the plan" {
 		t.Fatalf("list = %+v, %v", tasks, err)
 	}

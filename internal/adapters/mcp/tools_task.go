@@ -14,7 +14,7 @@ type submitTaskIn struct {
 	Instructions     string   `json:"instructions" jsonschema:"What to do."`
 	Workspace        string   `json:"workspace" jsonschema:"Absolute path of an existing directory."`
 	Output           []string `json:"output,omitempty" jsonschema:"Any of code, docs, explanation, analysis, review, research."`
-	DifficultyHint   string   `json:"difficulty_hint,omitempty" jsonschema:"trivial, easy, medium, hard or critical."`
+	DifficultyHint   string   `json:"difficulty_hint,omitempty" jsonschema:"How hard the task is: trivial, easy, medium, hard or critical. Always set it: you know the task, and it decides which model runs it."`
 	Model            string   `json:"model,omitempty" jsonschema:"Forced model, provider/model."`
 	AllowModelSwitch *bool    `json:"allow_model_switch,omitempty" jsonschema:"Allow a handoff when the model hits its limit. Default true unless model is set."`
 	ProtectedPaths   []string `json:"protected_paths,omitempty" jsonschema:"Globs relative to the workspace that must not be modified."`
@@ -80,14 +80,22 @@ func (s *Server) getTask(ctx context.Context, _ *mcp.CallToolRequest, in getTask
 // listTasksIn is the list_tasks input.
 type listTasksIn struct {
 	State string `json:"state,omitempty" jsonschema:"Optional state filter, for example running."`
+	Limit int    `json:"limit,omitempty" jsonschema:"How many tasks to return, newest first. Default 20, maximum 200."`
 }
+
+// The bounds of list_tasks: every task listed costs the agent context.
+const (
+	defaultListLimit = 20
+	maxListLimit     = 200
+)
 
 // listTasksOut is the list_tasks output.
 type listTasksOut struct {
 	Tasks []taskSummary `json:"tasks"`
+	Total int           `json:"total"`
 }
 
-// listTasks returns the summary of every task, optionally filtered.
+// listTasks returns the summary of the newest tasks, optionally filtered.
 func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in listTasksIn) (*mcp.CallToolResult, listTasksOut, error) {
 	var state task.State
 	if in.State != "" {
@@ -96,11 +104,18 @@ func (s *Server) listTasks(ctx context.Context, _ *mcp.CallToolRequest, in listT
 			return failErr[listTasksOut](errInvalid("unknown state %q", in.State))
 		}
 	}
-	tasks, err := s.engine.List(ctx, state)
+	limit := in.Limit
+	switch {
+	case limit < 0 || limit > maxListLimit:
+		return failErr[listTasksOut](errInvalid("limit must be between 1 and %d", maxListLimit))
+	case limit == 0:
+		limit = defaultListLimit
+	}
+	tasks, total, err := s.engine.List(ctx, state, limit)
 	if err != nil {
 		return failErr[listTasksOut](err)
 	}
-	out := listTasksOut{Tasks: make([]taskSummary, 0, len(tasks))}
+	out := listTasksOut{Tasks: make([]taskSummary, 0, len(tasks)), Total: total}
 	for _, t := range tasks {
 		out.Tasks = append(out.Tasks, newSummary(t))
 	}

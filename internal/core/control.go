@@ -9,7 +9,9 @@ import (
 )
 
 // Cancel stops a task and returns the final record. Cancelling a final task
-// is invalid. The workspace is left as the worker left it (ADR-0011).
+// is invalid. The workspace is left as the worker left it (ADR-0011). A task
+// of another server process is asked to stop; when that takes too long, the
+// record returned is not final yet (ADR-0022).
 func (e *Engine) Cancel(ctx context.Context, id string) (task.Task, error) {
 	t, err := e.store.Task(ctx, id)
 	if err != nil {
@@ -18,9 +20,9 @@ func (e *Engine) Cancel(ctx context.Context, id string) (task.Task, error) {
 	if t.State.Final() {
 		return task.Task{}, fmt.Errorf("%w: %s is %s", task.ErrInvalidState, id, t.State)
 	}
-	lt, err := e.liveTask(id)
-	if err != nil {
-		return task.Task{}, err
+	lt, ok := e.liveTask(id)
+	if !ok {
+		return e.cancelElsewhere(ctx, id)
 	}
 	lt.cancel()
 	select {

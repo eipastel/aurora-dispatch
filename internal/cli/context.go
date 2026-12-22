@@ -33,6 +33,7 @@ var valueFlags = map[string]bool{
 	"until":          true,
 	"model":          true,
 	"last":           true,
+	"yes":            false,
 }
 
 // argScanner walks subcommand arguments, collecting flag values anywhere and

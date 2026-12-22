@@ -60,11 +60,11 @@ func (e *Engine) pollCheckpoints(ctx context.Context, taskID string, stop chan s
 
 // attempt runs one worker execution on the given model.
 func (e *Engine) attempt(ctx context.Context, t task.Task, model, runDir, brief string) Outcome {
-	release, err := e.cat.acquire(ctx, model)
+	leave, err := e.enterQueue(ctx, model, t.ID)
 	if err != nil {
-		return Outcome{Status: OutcomeFailed, Detail: "cancelled while waiting for the model queue"}
+		return Outcome{Status: OutcomeFailed, Detail: err.Error()}
 	}
-	defer release()
+	defer leave()
 	e.setRunning(t.ID, model)
 	checkpointPath := filepath.Join(runDir, "checkpoint.json")
 	spec := RunnerSpec{

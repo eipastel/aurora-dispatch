@@ -33,16 +33,17 @@ func (e *Engine) Get(ctx context.Context, id string) (task.Task, error) {
 	return e.withProgress(ctx, t), nil
 }
 
-// List returns tasks, optionally filtered by state.
-func (e *Engine) List(ctx context.Context, state task.State) ([]task.Task, error) {
-	tasks, err := e.store.Tasks(ctx, state)
+// List returns the last limit submitted tasks, newest first, optionally
+// filtered by state, and how many match the filter.
+func (e *Engine) List(ctx context.Context, state task.State, limit int) ([]task.Task, int, error) {
+	tasks, total, err := e.store.RecentTasks(ctx, state, limit)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	for i := range tasks {
 		tasks[i] = e.withProgress(ctx, tasks[i])
 	}
-	return tasks, nil
+	return tasks, total, nil
 }
 
 // withProgress enriches a task with the latest checkpoint progress text.
@@ -180,17 +181,12 @@ func (e *Engine) UsageTotals(ctx context.Context, from, to *time.Time, model str
 	return e.store.UsageTotals(ctx, from, to, model)
 }
 
-// liveTask returns the runtime handle of a non-final task.
-func (e *Engine) liveTask(id string) (*liveTask, error) {
+// liveTask returns the runtime handle of a task this process runs.
+func (e *Engine) liveTask(id string) (*liveTask, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	lt, ok := e.live[id]
-	if !ok {
-		return nil, fmt.Errorf("%w: %s belongs to another aurora-dispatch server process: cancel it from the "+
-			"session that submitted it; if that server stopped, the task is marked failed automatically",
-			task.ErrInvalidState, id)
-	}
-	return lt, nil
+	return lt, ok
 }
 
 // Shutdown cancels every live task and waits for their goroutines to end.

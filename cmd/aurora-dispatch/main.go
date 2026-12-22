@@ -3,6 +3,8 @@
 // adapters into the core and nothing else.
 //
 //	aurora-dispatch [-config FILE] [-state-dir DIR]      serve MCP over stdio
+//	aurora-dispatch install|uninstall [agent...] [--yes]
+//	aurora-dispatch doctor
 //	aurora-dispatch models available|add|remove|list|test
 //	aurora-dispatch usage [--since RFC3339] [--until RFC3339] [--model ID]
 //	aurora-dispatch history [--last N]
@@ -14,12 +16,19 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"syscall"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/eipastel/aurora-dispatch/internal/adapters/installer/agentcli"
+	"github.com/eipastel/aurora-dispatch/internal/adapters/installer/claudecode"
+	"github.com/eipastel/aurora-dispatch/internal/adapters/installer/codex"
+	"github.com/eipastel/aurora-dispatch/internal/adapters/installer/cursor"
+	"github.com/eipastel/aurora-dispatch/internal/adapters/installer/opencode"
 	"github.com/eipastel/aurora-dispatch/internal/cli"
+	"github.com/eipastel/aurora-dispatch/internal/core"
 	"github.com/eipastel/aurora-dispatch/internal/platform"
 )
 
@@ -40,6 +49,8 @@ func dispatch() error {
 	args := os.Args[1:]
 	if len(args) > 0 {
 		switch args[0] {
+		case "install", "uninstall", "doctor":
+			return agentCommand(args[0], args[1:])
 		case "models":
 			return cli.Models(args[1:])
 		case "usage":
@@ -59,12 +70,48 @@ func dispatch() error {
 	return serve(args)
 }
 
+// agentCommand runs install, uninstall or doctor against the agents of this
+// machine.
+func agentCommand(name string, args []string) error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return fmt.Errorf("user home: %w", err)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("find this binary: %w", err)
+	}
+	agents := cli.Agents{
+		Installers: []core.Installer{
+			claudecode.New(agentcli.Exec, exec.LookPath),
+			codex.New(agentcli.Exec, exec.LookPath),
+			opencode.New(agentcli.Exec, exec.LookPath, opencode.ConfigDir(home, os.Getenv("XDG_CONFIG_HOME"))),
+			cursor.New(home),
+		},
+		Executable: executable,
+		In:         os.Stdin,
+		Out:        os.Stdout,
+		LookPath:   exec.LookPath,
+	}
+	switch name {
+	case "install":
+		return agents.Install(args)
+	case "uninstall":
+		return agents.Uninstall(args)
+	default:
+		return agents.Doctor(args)
+	}
+}
+
 // usage prints the command help.
 func usage(w io.Writer) {
 	_, _ = fmt.Fprint(w, `aurora-dispatch is an MCP server that delegates tasks to AI workers.
 
 Usage:
   aurora-dispatch [-config FILE] [-state-dir DIR]     serve MCP over stdio (default)
+  aurora-dispatch install [agent...] [--yes]          register with AI agents
+  aurora-dispatch uninstall [agent...] [--yes]        remove the registrations
+  aurora-dispatch doctor                              report what is missing
   aurora-dispatch models available                    list reachable models
   aurora-dispatch models add <id> --min D --max D     add a model to the catalog
   aurora-dispatch models remove <id>                  remove a model
@@ -79,6 +126,11 @@ Usage:
 // serve wires everything and blocks until the client leaves or the process
 // is told to stop.
 func serve(args []string) error {
+	// The harness of a worker may have this server registered: a worker that
+	// could delegate would hand its own task on without end (ADR-0023).
+	if id := os.Getenv(core.WorkerTaskEnv); id != "" {
+		return fmt.Errorf("not started: this is the worker of task %s, and workers cannot delegate", id)
+	}
 	opts, err := parseServeFlags(args)
 	if err != nil {
 		return err

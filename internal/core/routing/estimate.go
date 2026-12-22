@@ -2,14 +2,14 @@ package routing
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
 
 	"github.com/eipastel/aurora-dispatch/internal/core/task"
 )
 
-// Estimator estimates how demanding a task is. The supervisor's hint is a
-// hint, never an order.
+// Estimator estimates how demanding a task is.
 type Estimator interface {
 	// Estimate returns the router's own difficulty for the request.
 	Estimate(req task.Request) task.Difficulty
@@ -30,57 +30,22 @@ type signals struct {
 	review      int
 }
 
-// Estimate implements Estimator with a deterministic heuristic: it weighs
-// instruction size, requested outputs and keyword signals, then lets the
-// supervisor's hint decide close calls and pull wider gaps one level.
+// Estimate implements Estimator. The supervisor's hint decides: it read the
+// task, while the heuristic only sees its shape and English keywords. Without
+// a hint it weighs instruction size, listed steps, requested outputs and
+// keyword signals.
 func (HeuristicEstimator) Estimate(req task.Request) task.Difficulty {
+	if hint, err := task.ParseDifficulty(req.DifficultyHint); err == nil && req.DifficultyHint != "" {
+		return hint
+	}
 	sig := scan(req.Instructions)
 	score := 0
 	score += sizeScore(len(req.Instructions))
 	score += sig.exploration*2 + sig.multiStep*2 + sig.domain*2 + sig.review*3
+	score += min(listedSteps(req.Instructions)/2, 3)
 	score += len(req.Outputs)
 	score += len(req.Deliverables)
-	if hint := hintScore(req.DifficultyHint); hint >= 0 {
-		estimated := rankFromScore(score)
-		hintRank := hint
-		estRank, _ := estimated.Rank()
-		// The text heuristic is crude, so on a close call (one level apart)
-		// the supervisor's hint wins. A wider gap only moves the estimate one
-		// level toward the hint.
-		switch {
-		case hintRank == estRank:
-			return estimated
-		case hintRank-estRank == 1 || estRank-hintRank == 1:
-			return rankByLevel(hintRank)
-		case hintRank > estRank:
-			return rankByLevel(estRank + 1)
-		default:
-			return rankByLevel(estRank - 1)
-		}
-	}
 	return rankFromScore(score)
-}
-
-// rankByLevel converts a 0..4 level into its difficulty.
-func rankByLevel(level int) task.Difficulty {
-	if level < 0 {
-		level = 0
-	}
-	if level > 4 {
-		level = 4
-	}
-	for d, rank := range map[task.Difficulty]int{
-		task.DifficultyTrivial:  0,
-		task.DifficultyEasy:     1,
-		task.DifficultyMedium:   2,
-		task.DifficultyHard:     3,
-		task.DifficultyCritical: 4,
-	} {
-		if rank == level {
-			return d
-		}
-	}
-	return task.DifficultyMedium
 }
 
 // scan counts keyword signals in the instructions.
@@ -123,21 +88,11 @@ func sizeScore(n int) int {
 	}
 }
 
-// hintScore maps a hint to its rank, or -1 when absent or unknown.
-func hintScore(hint string) int {
-	if hint == "" {
-		return -1
-	}
-	d, err := task.ParseDifficulty(hint)
-	if err != nil {
-		return -1
-	}
-	rank, rerr := d.Rank()
-	if rerr != nil {
-		return -1
-	}
-	return rank
-}
+// listItem matches a line that starts like a list entry, in any language.
+var listItem = regexp.MustCompile(`(?m)^\s*(?:[-*•]|\(?\w{1,2}[.)])\s+\S`)
+
+// listedSteps counts the list entries of the instructions.
+func listedSteps(text string) int { return len(listItem.FindAllStringIndex(text, -1)) }
 
 // rankFromScore clamps a raw score into a difficulty.
 func rankFromScore(score int) task.Difficulty {

@@ -134,7 +134,7 @@ func (e *Engine) resumeFromNoModel(ctx context.Context, lt *liveTask, t *task.Ta
 // resumeFromLimit records the limit pause, builds the handoff brief and
 // parks the task until a model is available or the supervisor resumes it.
 func (e *Engine) resumeFromLimit(ctx context.Context, lt *liveTask, t *task.Task, st *attemptState, ls *loopState, model string, outcome Outcome) bool {
-	e.restAfterLimit(model, outcome)
+	e.restAfterLimit(ctx, model, outcome)
 	// Excluded before the pause is published, so a quota that returns right
 	// after it is noticed.
 	e.exclude(ctx, ls.excluded, model, outcome)
@@ -154,7 +154,7 @@ func (e *Engine) resumeFromLimit(ctx context.Context, lt *liveTask, t *task.Task
 
 // restAfterLimit keeps later tasks away from what just ran out: the model, or
 // the whole provider when the account itself hit its usage limit.
-func (e *Engine) restAfterLimit(model string, outcome Outcome) {
+func (e *Engine) restAfterLimit(ctx context.Context, model string, outcome Outcome) {
 	if outcome.RetrySameModel {
 		return
 	}
@@ -164,13 +164,20 @@ func (e *Engine) restAfterLimit(model string, outcome Outcome) {
 			cooldown = e.cfg.LimitCooldown
 		}
 		if cooldown > 0 {
-			e.cat.restProvider(provider, e.now().Add(cooldown))
+			e.rest(ctx, e.cat.ofProvider(provider), cooldown)
 			e.logger.Info("provider account hit its usage limit", "provider", provider, "rests_for", cooldown.String())
 			return
 		}
 	}
 	if e.cfg.LimitCooldown > 0 {
-		e.cat.rest(model, e.now().Add(e.cfg.LimitCooldown))
+		e.rest(ctx, []string{model}, e.cfg.LimitCooldown)
+	}
+}
+
+// rest keeps the tasks of every server process away from the models.
+func (e *Engine) rest(ctx context.Context, models []string, cooldown time.Duration) {
+	if err := e.store.RestModels(ctx, models, e.now().Add(cooldown)); err != nil {
+		e.logger.Error("store model rest", "models", models, "error", err)
 	}
 }
 

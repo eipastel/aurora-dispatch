@@ -29,7 +29,7 @@ Creates a task and returns immediately. With no models configured the tool fails
 | `instructions` | string | yes | What to do. |
 | `workspace` | string | yes | Absolute path of an existing directory. |
 | `output` | string[] | no | Any of `code`, `docs`, `explanation`, `analysis`, `review`, `research`. Default: let the task decide. |
-| `difficulty_hint` | string | no | `trivial`, `easy`, `medium`, `hard`, `critical`. A hint, not an order. |
+| `difficulty_hint` | string | no | `trivial`, `easy`, `medium`, `hard`, `critical`. Always set it: it is used as the estimated difficulty, which decides the model. Without it the server guesses from the text. |
 | `model` | string | no | Forced model, `<provider>/<model>`. |
 | `allow_model_switch` | bool | no | Allow a handoff when the model hits its limit. Default `true` unless `model` is set, then `false`. |
 | `protected_paths` | string[] | no | Globs relative to the workspace the worker must not touch. They are communicated to the worker through its instructions only; other sessions may work in the same workspace and aurora-dispatch never reverts anything (see [ADR-0011](adr/0011-remove-guard-revert.md)). |
@@ -44,7 +44,7 @@ Input: `task_id`. Returns: `state`, `title`, `estimated_difficulty`, `difficulty
 
 ### `list_tasks`
 
-Input: optional `state` filter. Returns the same summary fields as `get_task` for each task.
+Input: optional `state` filter and `limit` (default 20, maximum 200). Returns `tasks`, the newest first and of every session, with the same summary fields as `get_task`, and `total`, how many match the filter.
 
 ### `wait_tasks`
 
@@ -75,7 +75,7 @@ Result bundles are kept in the store (never in the workspace) for a retention pe
 
 ### `cancel_task`
 
-Input: `task_id`. Only the server connection that runs the task can cancel it; for another server's task it fails with `invalid_state`. Stops the worker and removes the run directory. The workspace is left as the worker left it: aurora-dispatch never reverts workspace changes, because other sessions may legitimately be changing the same workspace in parallel (see [ADR-0011](adr/0011-remove-guard-revert.md)). Returns the final state.
+Input: `task_id`, of any session's task. When another server process runs it, that process is asked to stop it; if it does not within 15 seconds the task is returned as it is, with a `next_step`, and is closed automatically if that process is gone ([ADR-0022](adr/0022-shared-model-limits-and-remote-cancel.md)). Stops the worker and removes the run directory. The workspace is left as the worker left it: aurora-dispatch never reverts workspace changes, because other sessions may legitimately be changing the same workspace in parallel (see [ADR-0011](adr/0011-remove-guard-revert.md)). Returns the final state.
 
 ### `resume_task`
 
@@ -92,7 +92,8 @@ Returns every configured model:
 | `quota` | Remaining amount and unit, when the provider reports it. |
 | `resets_at` | When the quota resets, when known. |
 | `difficulty_range` | Easiest and hardest difficulty the router sends to this model. |
-| `running_tasks` | How many tasks use it now. |
+| `running_tasks` | How many tasks of every session use it now or wait for it. |
+| `recent_completed`, `recent_failed` | How its tasks of the last 7 days ended. A model that failed most of at least 5 tasks of one difficulty is passed over for that difficulty while another can take it. |
 
 ### `get_usage`
 

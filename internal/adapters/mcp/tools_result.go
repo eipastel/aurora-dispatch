@@ -86,7 +86,11 @@ func (s *Server) cancelTask(ctx context.Context, _ *mcp.CallToolRequest, in canc
 	if err != nil {
 		return failErr[taskSummary](err)
 	}
-	return nil, newSummary(t), nil
+	summary := newSummary(t)
+	if !t.State.Final() {
+		summary.NextStep = cancelNextStep
+	}
+	return nil, summary, nil
 }
 
 // resumeTaskIn is the resume_task input.

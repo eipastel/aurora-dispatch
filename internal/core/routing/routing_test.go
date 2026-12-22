@@ -108,19 +108,50 @@ func TestHeuristicEstimator(t *testing.T) {
 	}
 }
 
-func TestHeuristicEstimatorHint(t *testing.T) {
-	e := NewHeuristicEstimator()
-	// A strong hint pulls the estimate up at most one level when the gap is
-	// two or more.
-	got := e.Estimate(task.Request{Instructions: "add two numbers", DifficultyHint: "critical"})
-	if got != task.DifficultyEasy {
-		t.Errorf("hint pull-up = %s, want easy", got)
-	}
-	// A weak hint on a complex task pulls down at most one level.
+func TestHintDecidesTheDifficulty(t *testing.T) {
 	complex := "Design a distributed database migration with authentication and encryption, refactor the parser, rewrite the protocol, add tests proving no race, audit security, optimize performance."
-	got = e.Estimate(task.Request{Instructions: complex, DifficultyHint: "trivial"})
-	rank, _ := got.Rank()
-	if rank > 0 && got == task.DifficultyCritical {
-		t.Errorf("hint pull-down = %s, should be lower", got)
+	for _, tt := range []struct{ instructions, hint string }{
+		{"add two numbers", "critical"}, {complex, "trivial"}, {complex, "medium"},
+	} {
+		got := NewHeuristicEstimator().Estimate(task.Request{Instructions: tt.instructions, DifficultyHint: tt.hint})
+		if string(got) != tt.hint {
+			t.Errorf("hint %s = %s", tt.hint, got)
+		}
+	}
+}
+
+// Steps count in any language, because the keywords are English only.
+func TestEstimatorCountsListedSteps(t *testing.T) {
+	prose := "Corrigir a tela, ajustar o menu, trocar o texto e conferir o som"
+	steps := "1. Corrigir a tela\n2. Ajustar o menu\n- Trocar o texto\n* Conferir o som"
+	e := NewHeuristicEstimator()
+	a, _ := e.Estimate(task.Request{Instructions: prose}).Rank()
+	b, _ := e.Estimate(task.Request{Instructions: steps}).Rank()
+	if b <= a {
+		t.Errorf("listed steps rank %d, prose rank %d", b, a)
+	}
+}
+
+func TestSelectPassesOverUnreliableModels(t *testing.T) {
+	hard := func(id string, completed, failed int) ModelInfo {
+		return ModelInfo{ID: id, Status: ModelAvailable, DifficultyRange: DifficultyRange{Min: "trivial", Max: "critical"},
+			TrackRecords: map[task.Difficulty]TrackRecord{task.DifficultyHard: {Completed: completed, Failed: failed}}}
+	}
+	tests := []struct {
+		name       string
+		models     []ModelInfo
+		difficulty task.Difficulty
+		want       string
+	}{
+		{"mostly failed", []ModelInfo{hard("a/a", 1, 4), hard("b/b", 0, 0)}, task.DifficultyHard, "b/b"},
+		{"too few tasks to judge", []ModelInfo{hard("a/a", 0, 4), hard("b/b", 0, 0)}, task.DifficultyHard, "a/a"},
+		{"half failed", []ModelInfo{hard("a/a", 5, 5), hard("b/b", 0, 0)}, task.DifficultyHard, "a/a"},
+		{"another difficulty", []ModelInfo{hard("a/a", 0, 9), hard("b/b", 0, 0)}, task.DifficultyEasy, "a/a"},
+		{"nobody better", []ModelInfo{hard("a/a", 0, 9), hard("b/b", 0, 9)}, task.DifficultyHard, "a/a"},
+	}
+	for _, tt := range tests {
+		if got, err := Select(tt.models, tt.difficulty, "", nil); err != nil || got.ID != tt.want {
+			t.Errorf("%s: got %s, %v; want %s", tt.name, got.ID, err, tt.want)
+		}
 	}
 }

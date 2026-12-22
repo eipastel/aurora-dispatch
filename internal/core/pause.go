@@ -84,7 +84,9 @@ func (e *Engine) unblock(ctx context.Context, t task.Task, excluded exclusions) 
 	delete(excluded, t.ForcedModel)
 	if _, err := e.pickModel(ctx, t, excluded); err != nil {
 		clear(excluded)
-		e.cat.wake()
+		if err := e.store.WakeModels(ctx); err != nil {
+			e.logger.Error("wake models", "task", t.ID, "error", err)
+		}
 	}
 }
 

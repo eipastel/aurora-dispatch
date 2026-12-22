@@ -21,7 +21,8 @@ var (
 // A forced model always wins: it must be configured, and when it cannot run
 // now the caller decides what to do (switch or wait). Without a forced model
 // the selector prefers, in order: configured models whose difficulty range
-// covers the estimate (config order is the preference order), then the
+// covers the estimate (config order is the preference order, except that
+// models that mostly failed tasks this hard lately come last), then the
 // strongest model when the task is above every range, then the easiest model
 // when it is below every range. Models in excluded are skipped, so handoffs
 // never retry a model that just hit its limit.
@@ -42,7 +43,7 @@ func Select(models []ModelInfo, difficulty task.Difficulty, forced string, exclu
 	if len(candidates) == 0 {
 		return ModelInfo{}, ErrNoModel
 	}
-	if m, ok := covering(candidates, estRank); ok {
+	if m, ok := covering(candidates, difficulty, estRank); ok {
 		return m, nil
 	}
 	if m, ok := strongest(candidates); ok {
@@ -66,8 +67,11 @@ func usable(models []ModelInfo, excluded map[string]bool) []ModelInfo {
 	return out
 }
 
-// covering returns the first candidate whose range contains the estimate.
-func covering(candidates []ModelInfo, estRank int) (ModelInfo, bool) {
+// covering returns the first candidate whose range contains the estimate,
+// passing over the ones that mostly failed tasks of that difficulty lately
+// unless there is no other.
+func covering(candidates []ModelInfo, difficulty task.Difficulty, estRank int) (ModelInfo, bool) {
+	var fallback *ModelInfo
 	for _, m := range candidates {
 		minD, err1 := task.ParseDifficulty(m.DifficultyRange.Min)
 		maxD, err2 := task.ParseDifficulty(m.DifficultyRange.Max)
@@ -79,9 +83,18 @@ func covering(candidates []ModelInfo, estRank int) (ModelInfo, bool) {
 		if err1 != nil || err2 != nil || minRank > maxRank {
 			continue
 		}
-		if estRank >= minRank && estRank <= maxRank {
+		if estRank < minRank || estRank > maxRank {
+			continue
+		}
+		if !m.TrackRecords[difficulty].Unreliable() {
 			return m, true
 		}
+		if fallback == nil {
+			fallback = &m
+		}
+	}
+	if fallback != nil {
+		return *fallback, true
 	}
 	return ModelInfo{}, false
 }

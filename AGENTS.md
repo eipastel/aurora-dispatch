@@ -2,11 +2,18 @@
 
 This file is the single source of truth for every AI agent and human working in this repository, whatever the tool (Codex, Copilot, Claude Code, OpenCode, Cursor). It follows the open `AGENTS.md` convention. Humans also read `CONTRIBUTING.md`.
 
+## Which guide you need
+
+- **Asked to install, set up, update or remove aurora-dispatch?** Follow [`docs/install-for-agents.md`](docs/install-for-agents.md). The rest of this file does not apply.
+- **Asked to delegate work with it?** Follow [`docs/usage-for-agents.md`](docs/usage-for-agents.md).
+- **Asked to change this repository?** Keep reading.
+
 ## Canonical files
 
 - **`AGENTS.md`** (this file) holds all rules and instructions.
 - **`.agents/skills/<name>/SKILL.md`** holds the canonical skills.
 - Tool-specific files only point here and never hold rules of their own: `CLAUDE.md` imports this file, and `.claude/skills/<name>/SKILL.md` points to the matching canonical skill.
+- `llms.txt` is the entry point for agents that reach the repository from the web. It only links to the guides.
 - To add or change a rule or skill, edit the canonical file. For a new skill, also add its Claude pointer. The `PR checks` workflow fails when a pointer is missing.
 
 ## What this project is
@@ -62,7 +69,7 @@ Read `docs/architecture.md` before touching the structure.
 ## Safety
 
 - The caller's protected paths are communicated to the worker through its instructions; aurora-dispatch never reverts workspace changes, because other sessions may legitimately change the same workspace in parallel. Files that are not deliverables are forbidden by the worker instructions; the summary travels only in the result bundle (ADR-0011, ADR-0008).
-- There is no worker-count limit. Concurrency is limited only by each provider's own quota and by the optional queue of each model (`max_concurrent`). Several tasks may run in parallel in the same workspace; the caller coordinates them through the instructions (ADR-0012).
+- There is no worker-count limit. Concurrency is limited only by each provider's own quota and by the optional queue of each model (`max_concurrent`), which every server process shares (ADR-0022). Several tasks may run in parallel in the same workspace; the caller coordinates them through the instructions (ADR-0012).
 
 ## Changes
 

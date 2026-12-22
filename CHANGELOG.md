@@ -7,6 +7,24 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Added
+
+- `aurora-dispatch install`, `uninstall` and `doctor`: register the server with Claude Code, Codex, opencode and Cursor, undo it, and find out what is missing ([ADR-0023](docs/adr/0023-agent-installer.md)).
+- An installation guide for AI agents ([docs/install-for-agents.md](docs/install-for-agents.md)) and an `llms.txt`, so an agent that is given the repository can set it up.
+- `list_models` shows how the recent tasks of each model ended.
+
+### Changed
+
+- `max_concurrent` and the rest of a model or account that hit its limit now hold across every open session, not per session ([ADR-0022](docs/adr/0022-shared-model-limits-and-remote-cancel.md)).
+- `cancel_task` works for the tasks of any session, and closes the ones whose server is gone.
+- `difficulty_hint` is used as the difficulty instead of moving a guess by one level. Without it, listed steps count too, in any language.
+- A model that failed most of its recent tasks of one difficulty is used for it only when no other model can.
+- `list_tasks` returns the newest 20 tasks and the total; pass `limit` (up to 200) for more. It used to return every task ever run.
+
+### Fixed
+
+- A worker can no longer start aurora-dispatch and delegate its own task again when the server is registered with the worker's harness.
+
 ## [0.1.2] - 2026-12-21
 
 Update every running server: close the agent sessions that still use an older version, because an older server deletes the runs of the others when it starts.

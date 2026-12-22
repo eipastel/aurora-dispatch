@@ -59,7 +59,7 @@ A call to submit returns a task id immediately. The caller polls status or waits
 
 ## Concurrency
 
-There is no cap on workers. Provider quotas are the only limit, unless a model sets `max_concurrent`, which queues tasks per model (not per provider). Several tasks may run in parallel in the same workspace; the caller coordinates them through the task instructions, listing protected paths and each task's own files ([ADR-0012](adr/0012-parallel-same-workspace.md)).
+There is no cap on workers. Provider quotas are the only limit, unless a model sets `max_concurrent`, which queues tasks per model (not per provider), first come, first served across every server process. Queues, model cooldowns and cancel requests live in the store, so all sessions see the same ones ([ADR-0022](adr/0022-shared-model-limits-and-remote-cancel.md)). Several tasks may run in parallel in the same workspace; the caller coordinates them through the task instructions, listing protected paths and each task's own files ([ADR-0012](adr/0012-parallel-same-workspace.md)).
 
 ## Clean runs
 
@@ -69,9 +69,9 @@ Runtime state lives in `~/.aurora-dispatch/runs/<task-id>` and is deleted when t
 
 The state directory (default `~/.aurora-dispatch/`) holds the operator configuration, the versioned SQLite store with the append-only usage ledger, the rotating structured log, the task history and the ephemeral run directories. The layout, migrations and retention settings are specified in [ADR-0010](adr/0010-storage-layout.md).
 
-## Planned: installer
+## Installer
 
-A future installer will register aurora-dispatch with AI agents and add usage instructions to their global configuration. It will be a separate adapter set (`internal/adapters/installer/<agent>`) behind an installer port, active only at install time, never during normal operation. See [`backlog.md`](backlog.md). Not part of the current build.
+`aurora-dispatch install`, `uninstall` and `doctor` register the MCP server with the AI agents on the machine. The core defines only the `Installer` port; each agent has an adapter in `internal/adapters/installer/<agent>`, composed in `cmd/aurora-dispatch`. They run only on those explicit commands, never during normal operation ([ADR-0023](adr/0023-agent-installer.md)).
 
 ## Open decisions
 

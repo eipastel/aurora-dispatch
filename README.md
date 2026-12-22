@@ -4,6 +4,14 @@
 
 An MCP server that lets an AI agent delegate tasks to workers. It estimates how hard a task is, routes it to the best available AI model, runs it inside a workspace you define, and returns the result (code, docs, research, review). When a model hits its limit, another model continues the task from the last checkpoint.
 
+> **AI agents:** to install or set this up for a user, follow [docs/install-for-agents.md](docs/install-for-agents.md). To change the code, start at [AGENTS.md](AGENTS.md).
+
+Or paste this into your agent:
+
+```text
+Install aurora-dispatch for me by following https://raw.githubusercontent.com/eipastel/aurora-dispatch/main/docs/install-for-agents.md
+```
+
 ## Goals
 
 - Run many tasks in parallel, with no worker limit.
@@ -29,6 +37,7 @@ aurora-dispatch is a ports-and-adapters Go binary. The core (`internal/core`) ho
 | `adapters/store/memory` | In-memory state for tests. |
 | `adapters/scratch` | Run directories under `~/.aurora-dispatch/runs`, removed when tasks end. |
 | `adapters/history` | The task history files. |
+| `adapters/installer` | Registers the server with Claude Code, Codex, opencode and Cursor. |
 | `adapters/credentials` | Rotates the API keys of a provider across runs. |
 | `adapters/usagecap` | Reads subscription usage and enforces hard caps. |
 
@@ -53,6 +62,13 @@ curl -fsSL https://thyagopastel.com/mcp/aurora-dispatch/install.sh | sh
 The script downloads the latest release for your machine, verifies its checksum, installs the binary (Windows: `%LOCALAPPDATA%\aurora-dispatch\bin`, added to your PATH; macOS and Linux: `~/.local/bin`) and, when Claude Code is installed, registers the MCP server. Open a new Claude Code session afterwards. Run the same command again to **update**: your settings and history in `~/.aurora-dispatch` carry over, since the config only gains optional fields and the database migrates itself. The [changelog](CHANGELOG.md) says what changed.
 
 Prefer to do it by hand? Download the archive for your system from the [latest release](https://github.com/eipastel/aurora-dispatch/releases/latest), check it against `checksums.txt`, put `aurora-dispatch` on your `PATH` and run `claude mcp add aurora-dispatch -s user -- aurora-dispatch`. Other MCP clients run the same binary over stdio.
+
+To use it from your other agents too, register it with every one found on the machine (Claude Code, Codex, opencode and Cursor), or name the ones you want. It shows what it will change and asks first:
+
+```sh
+aurora-dispatch install      # undo with: aurora-dispatch uninstall
+aurora-dispatch doctor       # what is registered, what is missing and how to fix it
+```
 
 Then log in to your model providers with `opencode auth login` and ask your agent to connect your models (see below).
 
@@ -135,7 +151,7 @@ aurora-dispatch history --last 20                      # the finished tasks
 }
 ```
 
-- `models` is the router's catalog in preference order: the first model whose difficulty range covers the estimate wins. `max_concurrent` optionally bounds how many tasks run at once on that model (0 = unlimited); the bound is per model, not shared by the provider's other models.
+- `models` is the router's catalog in preference order: the first model whose difficulty range covers the estimate wins. `max_concurrent` optionally bounds how many tasks run at once on that model (0 = unlimited); the bound is per model, not shared by the provider's other models, and it counts the tasks of every open session. A model that failed most of its recent tasks of the same difficulty is used only when no other covers it.
 - `runner: "fake"` replaces the harness with a scripted fake; `fake.steps` scripts it (see [examples/](examples/README.md)).
 - `opencode.max_steps` (default 150) and `opencode.task_timeout_seconds` (default 3600) cap one worker run so a runaway task cannot burn quota. Worker tool output is also truncated (400 lines or 20 KB) and the worker is told to read narrowly, because every token in the context is paid again on each step.
 - Logins (`opencode auth login`, Claude Code, Codex) stay in each CLI's own store, which aurora-dispatch never opens. API keys you list under `credentials` are read into memory and passed to the worker through its environment; they are never written to the configuration or the logs.
@@ -203,6 +219,7 @@ Then, from any MCP client, call `submit_task` with `instructions`, an absolute `
 - [Glossary](docs/glossary.md)
 - [Roadmap](docs/roadmap.md)
 - [Backlog](docs/backlog.md)
+- [Installation guide for AI agents](docs/install-for-agents.md)
 - [Instructions for supervisor agents](docs/usage-for-agents.md)
 - [Task history format](docs/history-format.md)
 - [Decision records](docs/adr/)
