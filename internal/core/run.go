@@ -14,6 +14,7 @@ type attemptState struct {
 	files []task.FileChange
 	diffs []string
 	docs  []task.Document
+	notes []string
 	usage []task.Usage
 	// message is the last final message of a worker, without its status line.
 	message string
@@ -91,6 +92,7 @@ func (e *Engine) step(ctx context.Context, lt *liveTask, t *task.Task, st *attem
 		e.recordUsage(ctx, (*t).ID, outcome)
 		st.usage = append(st.usage, outcome.Usage)
 	}
+	st.notes = append(st.notes, outcome.Notes...)
 	st.files = mergeChanges(st.files, outcome.FilesChanged)
 	if outcome.Diff != "" {
 		st.diffs = append(st.diffs, outcome.Diff)

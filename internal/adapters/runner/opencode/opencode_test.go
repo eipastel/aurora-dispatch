@@ -213,6 +213,8 @@ func TestIsLimitSignal(t *testing.T) {
 		{"provider.error", 500, "Rate limit reached for requests"},
 		{"provider.error", 500, "The service may be temporarily overloaded"},
 		{"provider.error", 0, "quota exceeded for this model"},
+		{"provider.error", 0, "Daily request limit exceeded"},
+		{"provider.error", 0, "error code: 1305"},
 	}
 	for _, tt := range positive {
 		if !isLimitSignal(tt.typ, tt.st, tt.msg) {
@@ -226,6 +228,10 @@ func TestIsLimitSignal(t *testing.T) {
 	}{
 		{"provider.error", 500, "internal server error"},
 		{"network", 0, "connection refused"},
+		{"context_length_exceeded", 400, "maximum context length exceeded"},
+		{"provider.error", 400, "context window limit exceeded: 213050 tokens"},
+		{"provider.error", 0, "deadline exceeded"},
+		{"provider.error", 0, "request 91305x failed"},
 	}
 	for _, tt := range negative {
 		if isLimitSignal(tt.typ, tt.st, tt.msg) {

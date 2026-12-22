@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -17,6 +18,15 @@ func main() {
 		fmt.Printf(`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.02,"status":"allowed"},"seven_day":{"utilization":%v,"status":"allowed"}}}}`+"\n", weekly)
 	}
 	switch os.Getenv("FAKE_MODE") {
+	case "args":
+		var prompt []byte
+		for i, arg := range os.Args[:len(os.Args)-1] {
+			if arg == "--system-prompt-file" {
+				prompt, _ = os.ReadFile(os.Args[i+1])
+			}
+		}
+		fmt.Printf(`{"type":"result","subtype":"success","is_error":false,"result":%q,"num_turns":1}`+"\n",
+			fmt.Sprint(len(prompt), "|", strings.Join(os.Args[1:], " ")))
 	case "cap":
 		rate(0.40)
 		time.Sleep(60 * time.Second)

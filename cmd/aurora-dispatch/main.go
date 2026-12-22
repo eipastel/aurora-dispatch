@@ -135,6 +135,9 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	if opts.configPath, err = platform.ConfigPath(opts.configPath, opts.stateDir); err != nil {
+		return err
+	}
 	cfg, err := loadConfig(opts)
 	if err != nil {
 		return err
@@ -171,7 +174,7 @@ type serveOptions struct {
 func parseServeFlags(args []string) (serveOptions, error) {
 	var opts serveOptions
 	fs := flagSet()
-	fs.StringVar(&opts.configPath, "config", "", "path to the configuration file")
+	fs.StringVar(&opts.configPath, "config", "", "path to the configuration file, default config.json in the state directory")
 	fs.StringVar(&opts.stateDir, "state-dir", "", "runtime state directory, default ~/.aurora-dispatch")
 	fs.BoolVar(&opts.verbose, "v", false, "log debug output to stderr")
 	err := fs.Parse(args)
