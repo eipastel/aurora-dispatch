@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Added
+
+- Closing a session no longer loses its running tasks. They become `interrupted`, keep their last checkpoint and partial result, and `resume_task` continues them from any session. Before, they ended as `cancelled` "by the supervisor", or as `failed` when the server was killed.
+
 ## [0.1.3] - 2026-12-21
 
 After updating, open new agent sessions: a session that still runs an older server does not share its limits or obey cancel requests. `list_tasks` now returns only the newest 20 tasks unless `limit` is given.

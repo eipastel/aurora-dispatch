@@ -54,7 +54,7 @@ func (e *Engine) obeyCancelRequests() {
 	}
 	for _, id := range ids {
 		if lt, ok := e.liveTask(id); ok && requested[id] {
-			lt.cancel()
+			lt.cancel(nil)
 		}
 	}
 }

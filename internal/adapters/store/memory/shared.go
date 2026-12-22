@@ -109,6 +109,18 @@ func (s *Store) CancelRequests(ctx context.Context) (map[string]bool, error) {
 	return requested, err
 }
 
+// ReplaceTask stores t only while the stored state is still from.
+func (s *Store) ReplaceTask(ctx context.Context, t task.Task, from task.State) (bool, error) {
+	replaced := false
+	err := s.locked(ctx, func() {
+		if stored, ok := s.tasks[t.ID]; ok && stored.State == from {
+			s.tasks[t.ID] = t
+			replaced = true
+		}
+	})
+	return replaced, err
+}
+
 // TrackRecords counts the tasks that completed and failed since a time.
 func (s *Store) TrackRecords(ctx context.Context, since time.Time, ignoreError string) (map[string]map[task.Difficulty]routing.TrackRecord, error) {
 	records := make(map[string]map[task.Difficulty]routing.TrackRecord)

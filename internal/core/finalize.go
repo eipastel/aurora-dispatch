@@ -60,10 +60,13 @@ func (e *Engine) finalize(ctx context.Context, t task.Task, final task.State, st
 		return
 	}
 	bundle := e.bundle(stored, final, st, outcome)
+	if final == task.StateInterrupted {
+		e.keepCheckpoint(ctx, t.ID)
+	}
 	// Keep the last progress line on the record: the checkpoints are purged.
 	stored = e.withProgress(ctx, stored)
 	stored.State = final
-	if final == task.StateFailed {
+	if final == task.StateFailed || final == task.StateInterrupted {
 		stored.Error = outcome.Detail
 	}
 	stored.UpdatedAt = e.now()

@@ -1,6 +1,6 @@
 # ADR-0020: State shared between server processes
 
-Date: 2026-12-21. Status: accepted, extended by [ADR-0022](0022-shared-model-limits-and-remote-cancel.md), which lets any process cancel a task. Supersedes the startup sweep of [ADR-0014](0014-run-directory-sweep.md).
+Date: 2026-12-21. Status: accepted, extended by [ADR-0022](0022-shared-model-limits-and-remote-cancel.md), which lets any process cancel a task, and by [ADR-0024](0024-resume-interrupted-tasks.md), which makes the tasks of a dead server `interrupted` instead of `failed`. Supersedes the startup sweep of [ADR-0014](0014-run-directory-sweep.md).
 
 ## Context
 

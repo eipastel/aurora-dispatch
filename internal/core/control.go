@@ -24,7 +24,7 @@ func (e *Engine) Cancel(ctx context.Context, id string) (task.Task, error) {
 	if !ok {
 		return e.cancelElsewhere(ctx, id)
 	}
-	lt.cancel()
+	lt.cancel(nil)
 	select {
 	case <-lt.done:
 	case <-ctx.Done():
@@ -33,20 +33,25 @@ func (e *Engine) Cancel(ctx context.Context, id string) (task.Task, error) {
 	return e.store.Task(ctx, id)
 }
 
-// Resume continues a paused task, on the given model when provided,
-// otherwise on the router's choice.
+// Resume continues a paused or interrupted task, on the given model when
+// provided, otherwise on the router's choice.
 func (e *Engine) Resume(ctx context.Context, id, model string, allowSwitch *bool) (task.Task, error) {
 	t, err := e.store.Task(ctx, id)
 	if err != nil {
 		return task.Task{}, err
 	}
-	if t.State != task.StatePausedByLimit {
-		return task.Task{}, fmt.Errorf("%w: %s is %s, not paused_by_limit", task.ErrInvalidState, id, t.State)
+	if t.State != task.StatePausedByLimit && t.State != task.StateInterrupted {
+		return task.Task{}, fmt.Errorf("%w: %s is %s; only paused_by_limit and interrupted tasks can be resumed", task.ErrInvalidState, id, t.State)
 	}
 	if model != "" && !e.cat.has(model) {
 		return task.Task{}, fmt.Errorf("%w: %s is not configured", task.ErrModelNotFound, model)
 	}
-	if err := e.applyResume(ctx, id, model, allowSwitch); err != nil {
+	if t.State == task.StateInterrupted {
+		err = e.restart(ctx, t, model, allowSwitch)
+	} else {
+		err = e.applyResume(ctx, id, model, allowSwitch)
+	}
+	if err != nil {
 		return task.Task{}, err
 	}
 	return e.awaitRunning(ctx, id)

@@ -38,7 +38,7 @@ type Task struct {
 	Handoffs []HandoffRecord
 	// Progress is a short text from the latest checkpoint.
 	Progress string
-	// Error explains the failure when State is StateFailed.
+	// Error explains why State is StateFailed or StateInterrupted.
 	Error string
 	// CreatedAt is when the task was submitted.
 	CreatedAt time.Time

@@ -10,13 +10,14 @@ Conventions: names are `snake_case`, all paths are absolute, all timestamps are 
 queued -> running -> completed
                  \-> failed
                  \-> cancelled
+                 \-> interrupted -> queued (resume_task)
 running -> paused_by_limit -> running
-queued, paused_by_limit -> failed, cancelled
+queued, paused_by_limit -> failed, cancelled, interrupted
 ```
 
 - `paused_by_limit`: the current model hit its limit. If the model was not forced, or `allow_model_switch` is true, the router picks another model and the task goes back to `running` through a handoff. Otherwise it waits here until the quota resets or the supervisor calls `resume_task`. A model that hit its limit is tried again by the same task when its cooldown ends (5 minutes when none is configured) or when its provider reports quota again.
-- `completed`, `failed` and `cancelled` are final.
-- A task whose server process stopped is marked `failed` by another server ([ADR-0020](adr/0020-shared-state-between-server-processes.md)).
+- `interrupted`: the server process that ran the task stopped, usually because its agent session was closed. Nobody works on the task, and `resume_task` continues it from its last checkpoint, in any session ([ADR-0024](adr/0024-resume-interrupted-tasks.md)). When the process was killed, another server marks the task about two minutes later.
+- `completed`, `failed` and `cancelled` are final. `wait_tasks` and `get_result` treat `interrupted` as finished too: its result holds what is known of the work so far.
 
 ## Tools
 
@@ -40,7 +41,7 @@ Returns: `task_id`, `state`, `estimated_difficulty`, `model` (chosen or forced) 
 
 ### `get_task`
 
-Input: `task_id`. Returns: `state`, `title`, `estimated_difficulty`, `difficulty_hint`, `model`, `handoffs` (count), `progress` (short text from the latest checkpoint), `usage` (per attempt, same shape as `get_result.usage`), `created_at`, `updated_at`, and `error` if failed.
+Input: `task_id`. Returns: `state`, `title`, `estimated_difficulty`, `difficulty_hint`, `model`, `handoffs` (count), `progress` (short text from the latest checkpoint), `usage` (per attempt, same shape as `get_result.usage`), `created_at`, `updated_at`, and `error` if failed or interrupted.
 
 ### `list_tasks`
 
@@ -79,7 +80,7 @@ Input: `task_id`, of any session's task. When another server process runs it, th
 
 ### `resume_task`
 
-Input: `task_id`, optional `model`, optional `allow_model_switch`. Valid only in `paused_by_limit`. Continues the task, on the given model if provided, otherwise on the router's choice. When no other model can take the task, the limits it is waiting for are ignored and the preferred model is tried again.
+Input: `task_id`, optional `model`, optional `allow_model_switch`. Valid in `paused_by_limit` and `interrupted`. Continues the task, in this session when it was interrupted, on the given model if provided, otherwise on the router's choice. When no other model can take the task, the limits it is waiting for are ignored and the preferred model is tried again.
 
 ### `list_models`
 

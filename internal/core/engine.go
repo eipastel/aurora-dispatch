@@ -46,7 +46,8 @@ type Engine struct {
 
 // liveTask carries the runtime handles of one submitted task.
 type liveTask struct {
-	cancel context.CancelFunc
+	// cancel stops the task; errServerStopped as the cause interrupts it.
+	cancel context.CancelCauseFunc
 	resume chan struct{}
 	done   chan struct{}
 }
@@ -147,7 +148,7 @@ func (e *Engine) Submit(ctx context.Context, req task.Request) (task.Task, error
 	if err != nil {
 		return task.Task{}, err
 	}
-	e.start(t)
+	e.start(t, &attemptState{}, &loopState{excluded: exclusions{}})
 	e.logger.Info("task submitted", "task", t.ID, "model", t.Model,
 		"difficulty", string(t.EstimatedDifficulty), "workspace", t.Workspace)
 	return t, nil
