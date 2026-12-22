@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -125,7 +126,13 @@ func (r *Runner) Run(ctx context.Context, spec core.RunnerSpec) (core.Outcome, e
 
 // execute starts the command, sends the prompt over stdin and pumps events.
 func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, s *stream) (stderrTail string, err error) {
-	cmd := r.command(ctx, spec)
+	// In a file, because the claude.cmd that npm installs on Windows cuts the
+	// command line at the first line break, losing the later flags too.
+	promptFile := filepath.Join(spec.RunDir, "system-prompt.md")
+	if err := os.WriteFile(promptFile, []byte(core.WorkerInstructions), 0o600); err != nil {
+		return "", fmt.Errorf("write worker instructions: %w", err)
+	}
+	cmd := r.command(ctx, spec, promptFile)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return "", err
@@ -154,12 +161,12 @@ func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, s *stream) (
 }
 
 // command builds the claude invocation for one run.
-func (r *Runner) command(ctx context.Context, spec core.RunnerSpec) *exec.Cmd {
+func (r *Runner) command(ctx context.Context, spec core.RunnerSpec, promptFile string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, r.cfg.Binary, "-p",
 		"--output-format", "stream-json", "--verbose",
 		"--no-session-persistence",
 		"--model", modelOf(spec.Model),
-		"--system-prompt", core.WorkerInstructions,
+		"--system-prompt-file", promptFile,
 		"--permission-mode", "bypassPermissions",
 		"--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
 	)

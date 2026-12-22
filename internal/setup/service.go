@@ -67,6 +67,10 @@ type Deps struct {
 type Service struct {
 	deps Deps
 
+	// changing keeps the running server on the last saved configuration when
+	// several changes arrive at once.
+	changing sync.Mutex
+
 	mu          sync.Mutex
 	appliedKeys map[string]bool
 	appliedCaps map[string]bool
@@ -158,17 +162,18 @@ func providerOf(id string) string {
 // change loads the config from disk (other sessions may have changed it),
 // applies mutate, validates, saves and applies the result to the server.
 func (s *Service) change(mutate func(cfg *platform.File) error) (platform.File, error) {
-	cfg, err := platform.Load(s.deps.ConfigPath)
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	cfg, err := platform.Update(s.deps.ConfigPath, func(cfg *platform.File) error {
+		if err := mutate(cfg); err != nil {
+			return err
+		}
+		if err := cfg.Validate(); err != nil {
+			return fmt.Errorf("%w: %v", errInvalid, err)
+		}
+		return nil
+	})
 	if err != nil {
-		return platform.File{}, err
-	}
-	if err := mutate(&cfg); err != nil {
-		return platform.File{}, err
-	}
-	if err := cfg.Validate(); err != nil {
-		return platform.File{}, fmt.Errorf("%w: %v", errInvalid, err)
-	}
-	if err := platform.Save(s.deps.ConfigPath, cfg); err != nil {
 		return platform.File{}, err
 	}
 	s.Apply(cfg)

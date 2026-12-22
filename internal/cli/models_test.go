@@ -3,6 +3,8 @@ package cli
 import (
 	"strings"
 	"testing"
+
+	"github.com/eipastel/aurora-dispatch/internal/platform"
 )
 
 func TestModelsLifecycle(t *testing.T) {
@@ -46,5 +48,30 @@ func TestModelsLifecycle(t *testing.T) {
 	}
 	if err := Models(nil); err == nil {
 		t.Error("models without a subcommand must fail")
+	}
+}
+
+// Without --config, --state-dir selects its own configuration for reading
+// and for writing, and the user's main one is left alone.
+func TestStateDirHasItsOwnConfig(t *testing.T) {
+	e := newEnv(t)
+	main, err := platform.ConfigPath("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, id := range map[string]string{main: "p/main", e.config: "p/other"} {
+		cfg := platform.Default()
+		cfg.Models = []platform.ModelFile{{ID: id, Min: "trivial", Max: "easy"}}
+		if err := platform.Save(path, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Models([]string{"remove", "p/other", "--state-dir", e.state}); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	for path, want := range map[string]int{main: 1, e.config: 0} {
+		if cfg, err := platform.Load(path); err != nil || len(cfg.Models) != want {
+			t.Errorf("%s has %d models, %v; want %d", path, len(cfg.Models), err, want)
+		}
 	}
 }

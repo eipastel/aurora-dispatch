@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/eipastel/aurora-dispatch/internal/adapters/credentials"
@@ -222,3 +223,31 @@ func TestSetPlanValidatesAndApplies(t *testing.T) {
 type planSink struct{ plans []usageplan.Plan }
 
 func (p *planSink) SetPlans(plans []usageplan.Plan) { p.plans = plans }
+
+// Agents call add_model several times at once, and every open session has its
+// own server on the same file.
+func TestParallelChangesKeepEveryModel(t *testing.T) {
+	h := newHarness(t)
+	other := New(h.svc.deps)
+	ids, err := h.svc.deps.Harness(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i, id := range ids {
+		svc := h.svc
+		if i%2 == 1 {
+			svc = other
+		}
+		wg.Go(func() {
+			if err := svc.AddModel(context.Background(), ModelInput{ID: id, Min: "trivial", Max: "easy"}); err != nil {
+				t.Errorf("add %s: %v", id, err)
+			}
+		})
+	}
+	wg.Wait()
+	cfg, err := platform.Load(h.path)
+	if err != nil || len(cfg.Models) != len(ids) {
+		t.Errorf("%d of %d models kept, %v", len(cfg.Models), len(ids), err)
+	}
+}
