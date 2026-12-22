@@ -7,13 +7,17 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-21
+
+This patch changes how some things behave: `get_result` returns the diff and the document contents only when asked with `include`, tasks have a new state `interrupted`, a worker that says nothing at the end fails its task, and `-state-dir` alone also selects the configuration. After updating, open new agent sessions: a session that still runs an older server does not know the state `interrupted`.
+
 ### Added
 
 - Closing a session no longer loses its running tasks. They become `interrupted`, keep their last checkpoint and partial result, and `resume_task` continues them from any session. Before, they ended as `cancelled` "by the supervisor", or as `failed` when the server was killed.
 
 ### Changed
 
-- `-state-dir` without `-config` uses the `config.json` of that directory, in the server and in every subcommand. Before, the server read and changed the main configuration, and `models` read one file and wrote another.
+- `-state-dir` without `-config` uses the `config.json` of that directory, in the server and in every subcommand; pass `-config` to keep using another file. Before, the server read and changed the main configuration, and `models` read one file and wrote another.
 - A worker that ends without any final message fails its task. Before, it counted as completed.
 - `get_result` returns the diff and the document contents only when asked with `include`, cut at 50,000 bytes each. Without it, it returns their sizes. Before, the content of every new file came twice, without a limit, and could fill the calling agent's context.
 
@@ -112,7 +116,8 @@ First public release.
 - A final provider error event (for example a free tier running out) is recognised as a limit and handed off, and any other error explains the failure.
 - Protected paths are read-only for workers, not off limits.
 
-[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.0...v0.1.1
