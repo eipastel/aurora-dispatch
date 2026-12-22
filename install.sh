@@ -5,12 +5,13 @@
 #
 # It downloads the latest release for this machine, verifies its checksum,
 # puts the binary in ~/.local/bin and, when Claude Code is installed,
-# registers the MCP server. Run it again to update. Settings in
-# ~/.aurora-dispatch are never touched.
+# registers the MCP server. It also installs opencode, the worker harness,
+# when it is missing. Run it again to update. Settings in ~/.aurora-dispatch
+# are never touched.
 #
 # Optional environment variables:
 #   AURORA_INSTALL_DIR   install somewhere else
-#   AURORA_SKIP_SETUP=1  only install the binary (no MCP registration)
+#   AURORA_SKIP_SETUP=1  only install the binary (no MCP registration, no opencode)
 set -eu
 
 repo="eipastel/aurora-dispatch"
@@ -69,5 +70,16 @@ if command -v claude >/dev/null 2>&1; then
   echo "Registered the MCP server with Claude Code. Open a new Claude Code session to use it."
 else
   echo "Claude Code was not found. Register it in your MCP client with the command: $dir/aurora-dispatch"
+fi
+
+if ! command -v opencode >/dev/null 2>&1 && [ ! -x "$HOME/.opencode/bin/opencode" ]; then
+  echo "Installing opencode (the worker harness)..."
+  # A failure here only warns: aurora-dispatch itself is already installed.
+  curl -fsSL https://opencode.ai/install | bash || true
+  if [ -x "$HOME/.opencode/bin/opencode" ]; then
+    echo "Installed opencode. Open a new terminal to use it."
+  else
+    echo "Could not install opencode. Install it from https://opencode.ai to run tasks on models other than Claude accounts."
+  fi
 fi
 echo "Next: log in to your model providers (opencode auth login), then ask your agent to connect your models."

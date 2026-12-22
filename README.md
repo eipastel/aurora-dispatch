@@ -59,7 +59,7 @@ irm https://thyagopastel.com/mcp/aurora-dispatch/install.ps1 | iex
 curl -fsSL https://thyagopastel.com/mcp/aurora-dispatch/install.sh | sh
 ```
 
-The script downloads the latest release for your machine, verifies its checksum, installs the binary (Windows: `%LOCALAPPDATA%\aurora-dispatch\bin`, added to your PATH; macOS and Linux: `~/.local/bin`) and, when Claude Code is installed, registers the MCP server. Open a new Claude Code session afterwards. Run the same command again to **update**: your settings and history in `~/.aurora-dispatch` carry over, since the config only gains optional fields and the database migrates itself. The [changelog](CHANGELOG.md) says what changed.
+The script downloads the latest release for your machine, verifies its checksum, installs the binary (Windows: `%LOCALAPPDATA%\aurora-dispatch\bin`, added to your PATH; macOS and Linux: `~/.local/bin`) and, when Claude Code is installed, registers the MCP server. It also installs [opencode](https://opencode.ai), the worker harness, when it is missing (Windows: with npm or winget; macOS and Linux: with opencode's own installer). Open a new Claude Code session afterwards. Run the same command again to **update**: your settings and history in `~/.aurora-dispatch` carry over, since the config only gains optional fields and the database migrates itself. The [changelog](CHANGELOG.md) says what changed.
 
 Prefer to do it by hand? Download the archive for your system from the [latest release](https://github.com/eipastel/aurora-dispatch/releases/latest), check it against `checksums.txt`, put `aurora-dispatch` on your `PATH` and run `claude mcp add aurora-dispatch -s user -- aurora-dispatch`. Other MCP clients run the same binary over stdio.
 

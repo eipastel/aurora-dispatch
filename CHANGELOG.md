@@ -11,6 +11,14 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 - A model can be `manual` (`add_model`, or `models add --manual`): the router never picks it, not even when every other model is at its limit, and it runs only the tasks that force it with `model`.
 
+## [0.1.7] - 2026-12-22
+
+Only the install scripts changed; the server works the same. If tasks fail because opencode is missing, run the install command again.
+
+### Added
+
+- `install.ps1` and `install.sh` also install [opencode](https://opencode.ai), the worker harness, when it is missing. If that fails, the installation still completes and says what to do.
+
 ## [0.1.6] - 2026-12-22
 
 After updating, open new agent sessions once their running tasks are finished: an open session keeps the older server.
@@ -148,7 +156,8 @@ First public release.
 - A final provider error event (for example a free tier running out) is recognised as a limit and handed off, and any other error explains the failure.
 - Protected paths are read-only for workers, not off limits.
 
-[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.3...v0.1.4
