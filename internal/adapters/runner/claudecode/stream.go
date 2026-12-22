@@ -163,6 +163,8 @@ func (s *stream) tool(b block) {
 		s.contents[rel] = b.Input.Content
 		s.changes = mergeChange(s.changes, rel, task.ChangeAdded)
 	case "Edit", "MultiEdit", "NotebookEdit":
+		// What an earlier write left is no longer the content of the file.
+		delete(s.contents, rel)
 		s.changes = mergeChange(s.changes, rel, task.ChangeModified)
 	}
 }

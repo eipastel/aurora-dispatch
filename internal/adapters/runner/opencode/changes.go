@@ -57,7 +57,10 @@ func (s *stream) consumeTool(ev streamEvent) {
 	}
 	s.files = append(s.files, task.FileChange{Path: rel, Change: kind})
 	s.diffs = append(s.diffs, toolDiff(ev.Part.Tool, rel, in))
-	if in.Content != "" {
+	if ev.Part.Tool == "edit" {
+		// What an earlier write left is no longer the content of the file.
+		delete(s.contents, rel)
+	} else if in.Content != "" {
 		s.contents[rel] = in.Content
 	}
 }

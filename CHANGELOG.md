@@ -15,6 +15,7 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 - The result of a failed, cancelled or timed-out task keeps the files, the diff and the worker's last message.
 - Files changed with opencode's `patch` tool, which OpenAI models use, appear in the result; edits that failed no longer do.
+- `documents` in the result no longer shows the old content of a file that the worker wrote and then edited. Such a file is only listed in `files_changed`.
 
 ## [0.1.3] - 2026-12-21
 

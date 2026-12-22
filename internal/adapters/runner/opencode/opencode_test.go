@@ -178,8 +178,9 @@ func TestStreamDerivesFileChanges(t *testing.T) {
 	if out.Usage.CostUSD != 0.001 || out.Usage.Steps != 1 {
 		t.Errorf("usage = %+v", out.Usage)
 	}
-	if len(out.Documents) != 1 || out.Documents[0].Path != "sub/hello.txt" {
-		t.Errorf("documents = %+v", out.Documents)
+	// The content of the write is outdated by the edit.
+	if len(out.Documents) != 0 {
+		t.Errorf("documents = %+v, want none", out.Documents)
 	}
 }
 
