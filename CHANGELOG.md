@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-22
+
+After updating, open new agent sessions once their running tasks are finished: an open session keeps the older server.
+
 ### Changed
 
 - `setup_status` and `list_models` answer at once with the last known state instead of waiting for account usage to be read; a capped account not read yet shows `checking`. Routing still waits for the reading.
@@ -140,7 +144,8 @@ First public release.
 - A final provider error event (for example a free tier running out) is recognised as a limit and handed off, and any other error explains the failure.
 - Protected paths are read-only for workers, not off limits.
 
-[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.2...v0.1.3
