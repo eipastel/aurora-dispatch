@@ -122,6 +122,14 @@ func TestEndToEndWithFakes(t *testing.T) {
 	if len(docs) != 1 || docs[0].(map[string]any)["path"] != "hello.txt" {
 		t.Errorf("documents = %v", docs)
 	}
+	if _, sent := docs[0].(map[string]any)["content"]; sent {
+		t.Error("document content returned without being asked for")
+	}
+	full := callTool(t, ctx, session, "get_result", map[string]any{"task_id": id1, "include": []string{"diff", "documents"}})
+	docs, _ = full["documents"].([]any)
+	if len(docs) != 1 || docs[0].(map[string]any)["content"] == nil || full["diff"] == nil {
+		t.Errorf("contents missing although asked for: %v", full)
+	}
 	if usage, _ := result["usage"].([]any); len(usage) != 1 {
 		t.Errorf("usage = %v", usage)
 	}

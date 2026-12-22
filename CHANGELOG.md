@@ -15,6 +15,7 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 - `-state-dir` without `-config` uses the `config.json` of that directory, in the server and in every subcommand. Before, the server read and changed the main configuration, and `models` read one file and wrote another.
 - A worker that ends without any final message fails its task. Before, it counted as completed.
+- `get_result` returns the diff and the document contents only when asked with `include`, cut at 50,000 bytes each. Without it, it returns their sizes. Before, the content of every new file came twice, without a limit, and could fill the calling agent's context.
 
 ### Fixed
 

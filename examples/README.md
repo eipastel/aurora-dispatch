@@ -36,7 +36,8 @@ opencode, an SDK script). The interesting calls:
 3. `wait_tasks` with `task_ids: ["<task_id>"]` — blocks until the task
    reaches a final state. This demo completes through one handoff.
 4. `get_result` with `task_id` — returns the summary, the changed files,
-   the diff, the documents and a `handoffs` entry `cheap/a -> strong/b`.
+   the documents' sizes and a `handoffs` entry `cheap/a -> strong/b`. Add
+   `include: ["diff", "documents"]` to get the contents.
 
 ## real — the opencode runner
 

@@ -34,7 +34,7 @@ Creates a task and returns immediately. With no models configured the tool fails
 | `model` | string | no | Forced model, `<provider>/<model>`. |
 | `allow_model_switch` | bool | no | Allow a handoff when the model hits its limit. Default `true` unless `model` is set, then `false`. |
 | `protected_paths` | string[] | no | Globs relative to the workspace the worker must not touch. They are communicated to the worker through its instructions only; other sessions may work in the same workspace and aurora-dispatch never reverts anything (see [ADR-0011](adr/0011-remove-guard-revert.md)). |
-| `deliverables` | string[] | no | Paths relative to the workspace where the real product of the task must be written. Never for a summary or report of what was done: the worker is forbidden to create files the task did not list as deliverables, and `get_result` already returns the summary, the changed files and a diff. |
+| `deliverables` | string[] | no | Paths relative to the workspace where the real product of the task must be written. Never for a summary or report of what was done: the worker is forbidden to create files the task did not list as deliverables, and `get_result` already returns the summary, the changed files and, on request, a diff. |
 | `title` | string | no | Short label for listings. |
 
 Returns: `task_id`, `state`, `estimated_difficulty`, `model` (chosen or forced) and `next_step` (a hint to call `wait_tasks` instead of ending the turn).
@@ -61,14 +61,18 @@ Returns: the state of every listed task, `timed_out` (bool), `pending` (number o
 
 ### `get_result`
 
-Input: `task_id`. Only valid for final states, otherwise error `task_not_finished`.
+Input: `task_id` and optional `include`, a list with `diff`, `documents` or both. Only valid for final states, otherwise error `task_not_finished`.
+
+The contents of the diff and the documents are returned only when `include` names them, because the files are in the workspace and everything returned costs the caller context ([ADR-0025](adr/0025-result-contents-on-request.md)). Each is cut at 50,000 bytes.
 
 Returns the result bundle:
 
 - `summary`: what was done and what to know.
 - `files_changed`: list of `{path, change}` where `change` is `added`, `modified` or `deleted`, derived from the worker's harness tool events. **Best effort**: the harness does not report file access done through shell commands, so the list may be incomplete.
-- `diff`: the per-file diffs the harness exposed, best effort. Empty when the harness did not expose any.
-- `documents`: list of `{path, content}` for the deliverable files the harness exposed.
+- `diff_bytes`: the size of the per-file diffs the harness exposed, best effort. 0 when the harness did not expose any.
+- `diff`: those diffs, only with `include: ["diff"]`.
+- `documents`: list of `{path, bytes}` for the files whose content the harness exposed, plus `content` with `include: ["documents"]`.
+- `truncated`: `true` when a requested content was cut.
 - `usage`: per attempt, the model's provider and id, `input_tokens`, `output_tokens`, `reasoning_tokens`, `cache_read_tokens`, `cache_write_tokens`, `steps`, `cost_usd` (when the harness reports it) and `duration_seconds`.
 - `handoffs`: list of `{from_model, to_model, reason, at}`.
 
