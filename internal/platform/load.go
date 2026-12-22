@@ -2,9 +2,12 @@ package platform
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // Load reads the configuration. An empty path loads the default
@@ -86,11 +89,27 @@ func Save(path string, cfg File) error {
 		_ = os.Remove(tmpPath)
 		return fmt.Errorf("platform: write config: %w", err)
 	}
-	if err := os.Rename(tmpPath, path); err != nil {
+	if err := replace(tmpPath, path); err != nil {
 		_ = os.Remove(tmpPath)
 		return fmt.Errorf("platform: replace config: %w", err)
 	}
 	return nil
+}
+
+// replaceWait bounds how long a file somebody is reading is tried again.
+const replaceWait = 3 * time.Second
+
+// replace renames a file over another. Windows refuses while a process has
+// the target open, and every session reads the configuration often.
+func replace(from, to string) error {
+	deadline := time.Now().Add(replaceWait)
+	for {
+		err := os.Rename(from, to)
+		if err == nil || !errors.Is(err, fs.ErrPermission) || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 // DefaultStateDir returns ~/.aurora-dispatch.

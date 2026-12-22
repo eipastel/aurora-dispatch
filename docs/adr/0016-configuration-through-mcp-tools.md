@@ -22,4 +22,4 @@ Safety rules of the tools:
 ## Consequences
 
 - An agent can set the whole thing up by conversation, and the repository ships no model, key or account.
-- Other open sessions (each has its own server process) see a change after they restart; the config file is the shared truth and every change re-reads it first.
+- Other open sessions (each has its own server process) see a change at their next tool call ([ADR-0026](0026-live-configuration.md); before it, after they restarted); the config file is the shared truth and every change re-reads it first.

@@ -74,6 +74,8 @@ type Service struct {
 	mu          sync.Mutex
 	appliedKeys map[string]bool
 	appliedCaps map[string]bool
+	// applied is the configuration the server runs on.
+	applied platform.File
 }
 
 // New returns a service.
@@ -85,7 +87,8 @@ func New(deps Deps) *Service {
 }
 
 // Apply makes the running server match cfg: models, provider keys, usage
-// caps and claude accounts. It is called at startup and after every change.
+// caps and claude accounts. It is called at startup and after every change,
+// of this session or of another one.
 func (s *Service) Apply(cfg platform.File) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -100,6 +103,7 @@ func (s *Service) Apply(cfg platform.File) {
 	s.applyKeys(cfg)
 	s.applyCaps(cfg)
 	s.applyPlans(cfg)
+	s.applied = cfg
 }
 
 // applyKeys loads the configured keys and forgets removed providers.

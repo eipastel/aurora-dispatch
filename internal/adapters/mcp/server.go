@@ -50,6 +50,7 @@ func New(engine *core.Engine, logger *slog.Logger, opts ...Option) *Server {
 	s.registerTools()
 	if s.setup != nil {
 		s.registerSetupTools()
+		s.srv.AddReceivingMiddleware(s.refreshSetup)
 	}
 	return s
 }
