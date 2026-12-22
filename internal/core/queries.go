@@ -189,7 +189,7 @@ func (e *Engine) liveTask(id string) (*liveTask, bool) {
 	return lt, ok
 }
 
-// Shutdown cancels every live task and waits for their goroutines to end.
+// Shutdown interrupts every live task and waits for their goroutines to end.
 func (e *Engine) Shutdown(ctx context.Context) error {
 	e.mu.Lock()
 	live := make([]*liveTask, 0, len(e.live))
@@ -201,7 +201,7 @@ func (e *Engine) Shutdown(ctx context.Context) error {
 	// directories.
 	defer e.stopHeartbeat()
 	for _, lt := range live {
-		lt.cancel()
+		lt.cancel(errServerStopped)
 	}
 	for _, lt := range live {
 		select {

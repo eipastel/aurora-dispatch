@@ -38,7 +38,7 @@ func (s *Server) registerTools() {
 
 	mcp.AddTool(s.srv, &mcp.Tool{
 		Name:        "resume_task",
-		Description: "Continue a task paused by a model limit, on the given model or on the router's choice.",
+		Description: "Continue a task that is interrupted (its session was closed) from its last checkpoint, or one paused by a model limit, on the given model or on the router's choice.",
 	}, s.resumeTask)
 
 	mcp.AddTool(s.srv, &mcp.Tool{

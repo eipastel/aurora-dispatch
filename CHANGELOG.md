@@ -7,9 +7,27 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Added
+
+- Closing a session no longer loses its running tasks. They become `interrupted`, keep their last checkpoint and partial result, and `resume_task` continues them from any session. Before, they ended as `cancelled` "by the supervisor", or as `failed` when the server was killed.
+
 ### Changed
 
+- `-state-dir` without `-config` uses the `config.json` of that directory, in the server and in every subcommand. Before, the server read and changed the main configuration, and `models` read one file and wrote another.
+- A worker that ends without any final message fails its task. Before, it counted as completed.
 - `get_result` returns the diff and the document contents only when asked with `include`, cut at 50,000 bytes each. Without it, it returns their sizes. Before, the content of every new file came twice, without a limit, and could fill the calling agent's context.
+
+### Fixed
+
+- Changing the configuration from several calls or sessions at once, for example adding three models in parallel, no longer loses changes.
+- An error that waiting cannot solve, such as a context that is too long, fails the task instead of being taken for a usage limit and tried again forever.
+- A task below every model's difficulty range goes to the nearest model, not to the strongest one.
+- An `opencode.json` edited while a task runs in its workspace is saved, and the task's summary says where.
+- Workers on a Claude Code installed with npm on Windows get all their instructions and flags.
+- The result of a failed, cancelled or timed-out task keeps the files, the diff and the worker's last message.
+- Files changed with opencode's `patch` tool, which OpenAI models use, appear in the result; edits that failed no longer do.
+- `documents` in the result no longer shows the old content of a file that the worker wrote and then edited. Such a file is only listed in `files_changed`.
+- A process that a worker started and forgot, for example a development server, no longer holds the finished task until the time limit: after 10 seconds it is stopped and the task ends.
 
 ## [0.1.3] - 2026-12-21
 

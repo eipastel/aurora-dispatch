@@ -1,9 +1,10 @@
 package routing
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 
 	"github.com/eipastel/aurora-dispatch/internal/core/task"
 )
@@ -23,8 +24,8 @@ var (
 // the selector prefers, in order: configured models whose difficulty range
 // covers the estimate (config order is the preference order, except that
 // models that mostly failed tasks this hard lately come last), then the
-// strongest model when the task is above every range, then the easiest model
-// when it is below every range. Models in excluded are skipped, so handoffs
+// model whose range is nearest: the strongest when the task is above every
+// range, the easiest when it is below every range. Models in excluded are skipped, so handoffs
 // never retry a model that just hit its limit.
 func Select(models []ModelInfo, difficulty task.Difficulty, forced string, excluded map[string]bool) (ModelInfo, error) {
 	if forced != "" {
@@ -46,10 +47,7 @@ func Select(models []ModelInfo, difficulty task.Difficulty, forced string, exclu
 	if m, ok := covering(candidates, difficulty, estRank); ok {
 		return m, nil
 	}
-	if m, ok := strongest(candidates); ok {
-		return m, nil
-	}
-	return easiest(candidates), nil
+	return nearest(candidates, estRank), nil
 }
 
 // usable filters out disabled models and excluded ids.
@@ -99,24 +97,13 @@ func covering(candidates []ModelInfo, difficulty task.Difficulty, estRank int) (
 	return ModelInfo{}, false
 }
 
-// strongest returns the candidate with the highest range ceiling, breaking
-// ties by position order.
-func strongest(candidates []ModelInfo) (ModelInfo, bool) {
-	if len(candidates) == 0 {
-		return ModelInfo{}, false
-	}
-	sort.SliceStable(candidates, func(i, j int) bool {
-		return maxRank(candidates[i]) > maxRank(candidates[j])
+// nearest returns the candidate whose range is the fewest levels away. In a
+// tie the one that takes harder tasks wins, then the configured order.
+func nearest(candidates []ModelInfo, estRank int) ModelInfo {
+	distance := func(m ModelInfo) int { return max(minRank(m)-estRank, estRank-maxRank(m), 0) }
+	return slices.MinFunc(candidates, func(a, b ModelInfo) int {
+		return cmp.Or(cmp.Compare(distance(a), distance(b)), cmp.Compare(maxRank(b), maxRank(a)))
 	})
-	return candidates[0], true
-}
-
-// easiest returns the candidate with the lowest range floor.
-func easiest(candidates []ModelInfo) ModelInfo {
-	sort.SliceStable(candidates, func(i, j int) bool {
-		return minRank(candidates[i]) < minRank(candidates[j])
-	})
-	return candidates[0]
 }
 
 // maxRank parses the ceiling rank, treating malformed ranges as very high.

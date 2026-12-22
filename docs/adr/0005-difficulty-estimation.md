@@ -27,8 +27,8 @@ The score maps to the five documented difficulties with fixed thresholds.
 **Model selection** (`core/routing.Select`): a forced model always wins. If
 unforced, the first configured model (config order is the preference order,
 cheapest first) whose difficulty range covers the estimate is chosen; when
-the task is above every range the strongest model runs it; when below every
-range the easiest model runs it. Models already tried in this task are
+no range covers it the model with the nearest range runs it: the strongest
+for a task above every range, the easiest for one below. Models already tried in this task are
 excluded, so a handoff never repeats the model that just hit its limit.
 
 ## Consequences

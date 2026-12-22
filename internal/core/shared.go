@@ -35,6 +35,10 @@ type SharedState interface {
 	// CancelRequests returns the tasks asked to stop that are not final.
 	CancelRequests(ctx context.Context) (map[string]bool, error)
 
+	// ReplaceTask stores t only while the stored state is still from, and
+	// reports whether it did, so two processes never resume the same task.
+	ReplaceTask(ctx context.Context, t task.Task, from task.State) (bool, error)
+
 	// TrackRecords counts the tasks that completed and failed since a time,
 	// per model and difficulty. Tasks whose error is ignoreError are not
 	// counted.

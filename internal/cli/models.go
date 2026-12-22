@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	opencode "github.com/eipastel/aurora-dispatch/internal/adapters/runner/opencode"
@@ -91,15 +92,15 @@ func modelsAdd(args []string) error {
 	if err := opencode.ValidateModelID(available, id); err != nil {
 		return err
 	}
-	for _, m := range ctx.Config.Models {
-		if m.ID == id {
+	added := platform.ModelFile{ID: id, Min: min, Max: max, MaxConcurrent: maxConcurrent}
+	_, err = platform.Update(ctx.ConfigPath, func(cfg *platform.File) error {
+		if slices.ContainsFunc(cfg.Models, hasID(id)) {
 			return fmt.Errorf("model %q is already configured; remove it first", id)
 		}
-	}
-	ctx.Config.Models = append(ctx.Config.Models, platform.ModelFile{
-		ID: id, Min: min, Max: max, MaxConcurrent: maxConcurrent,
+		cfg.Models = append(cfg.Models, added)
+		return nil
 	})
-	if err := platform.Save(ctx.ConfigPath, ctx.Config); err != nil {
+	if err != nil {
 		return err
 	}
 	fmt.Fprintf(ctx.Stdout, "added %s (difficulty %s..%s)\n", id, min, max)
@@ -116,24 +117,23 @@ func modelsRemove(args []string) error {
 		return fmt.Errorf("usage: aurora-dispatch models remove <id>")
 	}
 	id := rest[0]
-	kept := make([]platform.ModelFile, 0, len(ctx.Config.Models))
-	found := false
-	for _, m := range ctx.Config.Models {
-		if m.ID == id {
-			found = true
-			continue
+	_, err = platform.Update(ctx.ConfigPath, func(cfg *platform.File) error {
+		if !slices.ContainsFunc(cfg.Models, hasID(id)) {
+			return fmt.Errorf("model %q is not configured", id)
 		}
-		kept = append(kept, m)
-	}
-	if !found {
-		return fmt.Errorf("model %q is not configured", id)
-	}
-	ctx.Config.Models = kept
-	if err := platform.Save(ctx.ConfigPath, ctx.Config); err != nil {
+		cfg.Models = slices.DeleteFunc(cfg.Models, hasID(id))
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 	fmt.Fprintf(ctx.Stdout, "removed %s\n", id)
 	return nil
+}
+
+// hasID matches a configured model by id.
+func hasID(id string) func(platform.ModelFile) bool {
+	return func(m platform.ModelFile) bool { return m.ID == id }
 }
 
 // modelsList prints the configured models.

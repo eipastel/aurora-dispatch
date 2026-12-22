@@ -51,6 +51,9 @@ How to run it:
 5. `cancel_task` stops a task you no longer want. A paused task
    (`paused_by_limit`) resumes automatically when quota returns, or with
    `resume_task` on the model of your choice.
+6. Closing the session interrupts its running tasks. They keep their
+   progress: `list_tasks` with `state: interrupted` finds them, and
+   `resume_task` continues one from its last checkpoint, from any session.
 
 Never ask the worker to write its summary to a file. If a result is missing
 something, submit a follow-up task with the missing scope instead of

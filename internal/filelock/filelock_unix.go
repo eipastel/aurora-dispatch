@@ -1,6 +1,6 @@
 //go:build !windows
 
-package configbackup
+package filelock
 
 import (
 	"errors"

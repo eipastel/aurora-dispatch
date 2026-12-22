@@ -64,6 +64,9 @@ type Outcome struct {
 	Summary string
 	// Detail carries error information when the execution failed.
 	Detail string
+	// Notes are what the runner itself has to tell the supervisor, whatever
+	// the outcome.
+	Notes []string
 	// FilesChanged lists the files the worker changed, as reported by the
 	// harness tool events. Best effort: see docs/mcp-tools.md.
 	FilesChanged []task.FileChange
@@ -126,7 +129,8 @@ type Store interface {
 	UsageTotals(ctx context.Context, from, to *time.Time, model string) (UsageTotals, error)
 	// PurgeExpired deletes the result bundles whose retention ended before
 	// now, the checkpoints, queue entries and cancel requests of finished
-	// tasks, and the rests that ended.
+	// tasks, and the rests that ended. An interrupted task keeps its
+	// checkpoints as long as its result.
 	PurgeExpired(ctx context.Context, now time.Time) error
 	// Close releases the store resources.
 	Close() error
