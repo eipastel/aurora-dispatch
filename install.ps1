@@ -41,14 +41,14 @@ try {
     Expand-Archive (Join-Path $work $asset) -DestinationPath (Join-Path $work 'out')
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $target = Join-Path $dir 'aurora-dispatch.exe'
-    $stale = "$target.old"
-    if (Test-Path $stale) { Remove-Item $stale -Force -ErrorAction SilentlyContinue }
     if (Test-Path $target) {
-        # A running copy cannot be overwritten but can be renamed away.
-        try { Remove-Item $target -Force } catch { Move-Item $target $stale -Force }
+        # A running copy cannot be overwritten but can be renamed away. The name is
+        # new each time: sessions may still run the copies of earlier updates.
+        try { Remove-Item $target -Force } catch { Move-Item $target "$target.$([Guid]::NewGuid().ToString('N')).old" }
     }
     Copy-Item (Join-Path $work 'out\aurora-dispatch.exe') $target
-    if (Test-Path $stale) { Remove-Item $stale -Force -ErrorAction SilentlyContinue }
+    # Removes the old copies that no session runs any more.
+    Get-ChildItem $dir -Filter 'aurora-dispatch.exe*.old' | Remove-Item -Force -ErrorAction SilentlyContinue
 } finally {
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 }

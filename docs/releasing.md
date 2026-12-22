@@ -4,7 +4,7 @@ A release is a git tag. Pushing a tag `vX.Y.Z` runs `.github/workflows/release.y
 
 ## Versioning
 
-[Semantic Versioning](https://semver.org/): while the version is `0.y.z`, a new `y` may break the MCP tools or the config file; `z` is for fixes. From `1.0.0` a breaking change needs a new major version. Config files and the SQLite state stay compatible across updates: new config fields are optional and the database has versioned migrations.
+[Semantic Versioning](https://semver.org/): every release is a patch (`z`) by default, whatever it contains. **Only the maintainer decides to raise the minor (`y`) or major (`x`) version**: an agent may suggest it but never does it without that decision. A patch that changes how something behaves says so at the top of its changelog section. Config files and the SQLite state stay compatible across updates: new config fields are optional and the database has versioned migrations.
 
 ## Steps
 

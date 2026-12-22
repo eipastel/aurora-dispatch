@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-21
+
+After updating, open new agent sessions: a session that still runs an older server does not share its limits or obey cancel requests. `list_tasks` now returns only the newest 20 tasks unless `limit` is given.
+
 ### Added
 
 - `aurora-dispatch install`, `uninstall` and `doctor`: register the server with Claude Code, Codex, opencode and Cursor, undo it, and find out what is missing ([ADR-0023](docs/adr/0023-agent-installer.md)).
@@ -23,6 +27,7 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- Updating twice on Windows while agent sessions stay open no longer fails with "file already exists".
 - A worker can no longer start aurora-dispatch and delegate its own task again when the server is registered with the worker's harness.
 
 ## [0.1.2] - 2026-12-21
@@ -85,7 +90,8 @@ First public release.
 - A final provider error event (for example a free tier running out) is recognised as a limit and handed off, and any other error explains the failure.
 - Protected paths are read-only for workers, not off limits.
 
-[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/eipastel/aurora-dispatch/releases/tag/v0.1.0
