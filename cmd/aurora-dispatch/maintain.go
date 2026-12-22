@@ -24,6 +24,8 @@ func (a *app) maintenanceSteps() []maintenanceStep {
 		return history.Prune(a.layout.HistoryDir(), a.cfg.HistoryRetention(), time.Now())
 	}
 	return []maintenanceStep{
+		// For the tasks that wait for a model while no tool is called.
+		func(context.Context) error { return a.service.Refresh() },
 		a.engine.Maintain,
 		// After Maintain, which removes the run directories of dead servers.
 		a.restore,

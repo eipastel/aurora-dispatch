@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Fixed
+
+- A change of models, keys, usage caps or plans reaches every open session at its next tool call. Before, a session kept the configuration it started with: a model added elsewhere was "not configured" for `submit_task` and "already configured" for `add_model`.
+
 ## [0.1.4] - 2026-12-21
 
 This patch changes how some things behave: `get_result` returns the diff and the document contents only when asked with `include`, tasks have a new state `interrupted`, a worker that says nothing at the end fails its task, and `-state-dir` alone also selects the configuration. After updating, open new agent sessions: a session that still runs an older server does not know the state `interrupted`.

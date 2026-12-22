@@ -32,6 +32,8 @@ type Configurator interface {
 	SetPlan(in setup.PlanInput) error
 	// RemovePlan forgets a provider's billing plan.
 	RemovePlan(provider string) error
+	// Refresh applies what other sessions changed in the configuration.
+	Refresh() error
 }
 
 // WithConfigurator enables the setup tools on the server.

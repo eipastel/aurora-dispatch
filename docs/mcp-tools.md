@@ -119,7 +119,7 @@ Returns:
 
 ## Setup tools
 
-An agent configures aurora-dispatch through these tools, so the user never edits the config file. Every change is validated, saved atomically to the config file and applied to the running server; other open sessions pick it up on restart. No tool accepts a secret: keys are referenced by file or variable name, and logins stay with the harness (`opencode auth login`).
+An agent configures aurora-dispatch through these tools, so the user never edits the config file. Every change is validated, saved atomically to the config file and applied to the running server; other open sessions use it from their next tool call ([ADR-0026](adr/0026-live-configuration.md)). No tool accepts a secret: keys are referenced by file or variable name, and logins stay with the harness (`opencode auth login`).
 
 | Tool | Does |
 |---|---|
