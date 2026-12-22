@@ -39,6 +39,8 @@ the NDJSON stream reports retry events with `error.type =
 "provider.rate-limit"` (or status 429 / message `rate limit`) and the process
 did not complete; anything else with a non-zero exit is `failed`. Fake
 runners report the outcome directly, which is what the handoff tests use.
+An error about the request itself (context or output too long) is never a
+limit, even when its text mentions one: no wait can make it succeed.
 
 **Pause and resume.** On `limit_hit` the task enters `paused_by_limit`. If
 switching is allowed the engine picks another model at once (skipping models

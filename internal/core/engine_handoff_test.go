@@ -227,10 +227,29 @@ func TestKeyRotationRetriesTheSameModel(t *testing.T) {
 // never a success.
 func TestIncompleteStatusFailsTheTask(t *testing.T) {
 	e, _, _ := newEngine(t, runnerfake.Script{
-		Outcome: core.Outcome{Status: core.OutcomeCompleted, Summary: "did a part\nAURORA-STATUS: INCOMPLETE - tests still fail"},
+		Outcome: core.Outcome{
+			Status: core.OutcomeCompleted, Summary: "did a part\nAURORA-STATUS: INCOMPLETE - tests still fail",
+			Documents: []task.Document{{Path: "a.md", Content: "part"}},
+		},
 	})
 	final := waitDone(t, e, submit(t, e, nil).ID)
 	if final.State != task.StateFailed || !strings.Contains(final.Error, "tests still fail") {
+		t.Fatalf("state = %s, error = %q", final.State, final.Error)
+	}
+	bundle, err := e.Result(context.Background(), final.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(bundle.Summary, "did a part") || len(bundle.Documents) != 1 {
+		t.Errorf("the worker's work is missing from the result: %+v", bundle)
+	}
+}
+
+// Silence proves nothing: a worker that says nothing did not finish.
+func TestSilentWorkerFailsTheTask(t *testing.T) {
+	e, _, _ := newEngine(t, runnerfake.Script{Outcome: core.Outcome{Status: core.OutcomeCompleted, Summary: "\n"}})
+	final := waitDone(t, e, submit(t, e, nil).ID)
+	if final.State != task.StateFailed || !strings.Contains(final.Error, "without a final message") {
 		t.Fatalf("state = %s, error = %q", final.State, final.Error)
 	}
 }

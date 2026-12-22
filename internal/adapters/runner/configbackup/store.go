@@ -16,10 +16,17 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/eipastel/aurora-dispatch/internal/filelock"
 )
 
-// keptMark names a backup set aside because the workspace was edited.
+// keptMark names a folder set aside because the workspace was edited.
 const keptMark = ".kept-"
+
+// keptName is a new folder name for what is set aside from a backup.
+func keptName(dir string) string {
+	return fmt.Sprintf("%s%s%d", dir, keptMark, time.Now().UnixNano())
+}
 
 // Store holds the backups of every workspace below one state directory,
 // which every process using the same workspaces must share.
@@ -55,7 +62,7 @@ func (s *Store) Acquire(ctx context.Context, workspace, runDir string, files []F
 	if resolved, err := filepath.EvalSymlinks(workspace); err == nil {
 		workspace = resolved
 	}
-	unlock, err := s.lock(ctx)
+	unlock, err := filelock.Acquire(ctx, s.lockFile())
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +83,8 @@ func (s *Store) Acquire(ctx context.Context, workspace, runDir string, files []F
 		err = m.install()
 	}
 	if err != nil {
-		return nil, errors.Join(err, h.release())
+		_, releaseErr := h.release()
+		return nil, errors.Join(err, releaseErr)
 	}
 	return h, nil
 }
@@ -98,43 +106,50 @@ func (s *Store) current(dir, runDir string) (*manifest, error) {
 	return nil, s.abandon(dir, m)
 }
 
-// Release drops the hold; the last one restores the originals.
-func (h *Hold) Release(ctx context.Context) error {
-	unlock, err := h.store.lock(ctx)
+// lockFile guards every change to the backups, across processes.
+func (s *Store) lockFile() string { return filepath.Join(s.dir, "lock") }
+
+// Release drops the hold; the last one restores the originals. When a
+// replaced file was edited meanwhile, the edited version is saved and the
+// folder that holds it is returned.
+func (h *Hold) Release(ctx context.Context) (saved string, err error) {
+	unlock, err := filelock.Acquire(ctx, h.store.lockFile())
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer unlock()
 	return h.release()
 }
 
 // release is Release under the lock.
-func (h *Hold) release() error {
+func (h *Hold) release() (saved string, err error) {
 	if h.path != "" {
 		if err := os.Remove(h.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("configbackup: drop holder: %w", err)
+			return "", fmt.Errorf("configbackup: drop holder: %w", err)
 		}
 	}
 	m, err := load(h.dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return "", nil
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	if live, err := prune(h.dir, h.runDir); err != nil || live > 0 {
-		return err
+		return "", err
 	}
-	// The run just ended, so whatever it left in the files is replaced.
+	if saved, err = m.saveEdited(keptName(h.dir)); err != nil {
+		return "", err
+	}
 	if _, err := m.restore(false); err != nil {
-		return err
+		return saved, err
 	}
-	return os.RemoveAll(h.dir)
+	return saved, os.RemoveAll(h.dir)
 }
 
 // RestoreAbandoned restores every workspace whose holders are all dead.
 func (s *Store) RestoreAbandoned(ctx context.Context) error {
-	unlock, err := s.lock(ctx)
+	unlock, err := filelock.Acquire(ctx, s.lockFile())
 	if err != nil {
 		return err
 	}
@@ -169,7 +184,7 @@ func (s *Store) abandon(dir string, m *manifest) error {
 	if !edited {
 		return os.RemoveAll(dir)
 	}
-	kept := fmt.Sprintf("%s%s%d", dir, keptMark, time.Now().UnixNano())
+	kept := keptName(dir)
 	s.logger.Warn("workspace config edited since the run; original kept aside", "workspace", m.Workspace, "backup", kept)
 	return os.Rename(dir, kept)
 }

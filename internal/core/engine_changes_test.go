@@ -3,8 +3,6 @@ package core_test
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -38,42 +36,31 @@ func TestSubmitWithoutModels(t *testing.T) {
 	}
 }
 
+// meetingRunner completes a worker only when another one runs beside it.
+type meetingRunner struct{ both chan struct{} }
+
+// Run implements core.Runner.
+func (r meetingRunner) Run(context.Context, core.RunnerSpec) (core.Outcome, error) {
+	select {
+	case r.both <- struct{}{}:
+	case <-r.both:
+	case <-time.After(20 * time.Second):
+		return core.Outcome{Status: core.OutcomeFailed, Detail: "no other worker ran at the same time"}, nil
+	}
+	return core.Outcome{Status: core.OutcomeCompleted, Summary: "met"}, nil
+}
+
 // TestParallelSameWorkspace proves ADR-0012: two tasks on the same workspace
 // run in parallel; neither waits for the other.
 func TestParallelSameWorkspace(t *testing.T) {
-	e, _, _ := newEngine(t,
-		runnerfake.Script{
-			Outcome: core.Outcome{Status: core.OutcomeCompleted, Summary: "one"},
-			Write:   map[string]string{"one.txt": "one"},
-			Delay:   300 * time.Millisecond,
-		},
-		runnerfake.Script{
-			Outcome: core.Outcome{Status: core.OutcomeCompleted, Summary: "two"},
-			Write:   map[string]string{"two.txt": "two"},
-			Delay:   300 * time.Millisecond,
-		},
-	)
-	ws := filepath.Join(t.TempDir(), "shared")
-	if err := os.MkdirAll(ws, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	first, err := e.Submit(context.Background(), task.Request{Instructions: "one", Workspace: ws})
-	if err != nil {
-		t.Fatalf("submit: %v", err)
-	}
-	second, err := e.Submit(context.Background(), task.Request{Instructions: "two", Workspace: ws})
-	if err != nil {
-		t.Fatalf("submit: %v", err)
-	}
-	start := time.Now()
+	e := startEngine(t, testCfg(), memory.New(), runsDir(t), meetingRunner{both: make(chan struct{})},
+		fake.New(fake.Simple("cheap/a", "trivial", "critical")))
+	ws := t.TempDir()
+	inSameWorkspace := func(r *task.Request) { r.Workspace = ws }
+	first, second := submit(t, e, inSameWorkspace), submit(t, e, inSameWorkspace)
 	tasks, timedOut, err := e.Wait(context.Background(), []string{first.ID, second.ID}, "all", 30)
 	if err != nil || timedOut {
 		t.Fatalf("wait: %v, %v", timedOut, err)
-	}
-	elapsed := time.Since(start)
-	// Serialized, two 300 ms workers need 600 ms; parallel they need one.
-	if elapsed >= 550*time.Millisecond {
-		t.Errorf("tasks were serialized: elapsed %s", elapsed)
 	}
 	for _, tk := range tasks {
 		if tk.State != task.StateCompleted {

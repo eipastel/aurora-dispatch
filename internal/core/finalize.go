@@ -24,11 +24,11 @@ func finalContext(ctx context.Context) (context.Context, context.CancelFunc) {
 // in the workspace: other sessions may legitimately be working in it
 // (ADR-0011).
 func (e *Engine) finalizeFailed(ctx context.Context, t task.Task, st *attemptState, detail string) {
-	outcome := Outcome{
-		Status:  OutcomeFailed,
-		Summary: fmt.Sprintf("The task failed: %s", detail),
-		Detail:  detail,
+	summary := fmt.Sprintf("The task failed: %s The worker's changes remain in the workspace.", detail)
+	if st.message != "" {
+		summary += "\n\nThe worker's last message:\n" + st.message
 	}
+	outcome := Outcome{Status: OutcomeFailed, Summary: summary, Detail: detail}
 	e.finalize(ctx, t, task.StateFailed, st, outcome)
 }
 
@@ -86,10 +86,10 @@ func (e *Engine) finalize(ctx context.Context, t task.Task, final task.State, st
 // bundle assembles the result bundle from what the worker reported.
 func (e *Engine) bundle(t task.Task, final task.State, st *attemptState, outcome Outcome) task.ResultBundle {
 	return task.ResultBundle{
-		Summary:      summaryFor(final, outcome, st.files),
+		Summary:      strings.Join(append([]string{summaryFor(final, outcome, st.files)}, st.notes...), "\n\n"),
 		FilesChanged: st.files,
 		Diff:         strings.Join(st.diffs, "\n"),
-		Documents:    outcome.Documents,
+		Documents:    st.docs,
 		Usage:        mergeUsage(st.usage),
 		Handoffs:     t.Handoffs,
 	}
@@ -186,8 +186,6 @@ func summaryFor(final task.State, outcome Outcome, changes []task.FileChange) st
 	switch final {
 	case task.StateCompleted:
 		return fmt.Sprintf("%s Files changed: %d.", outcome.Summary, len(changes))
-	case task.StateFailed:
-		return fmt.Sprintf("%s The worker's changes remain in the workspace.", outcome.Summary)
 	case task.StateCancelled:
 		return fmt.Sprintf("%s The worker's changes remain in the workspace.", outcome.Summary)
 	default:
