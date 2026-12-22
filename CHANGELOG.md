@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Fixed
+
+- A process that a worker started and forgot, for example a development server, no longer holds the finished task until the time limit: after 10 seconds it is stopped and the task ends.
+
 ## [0.1.3] - 2026-12-21
 
 After updating, open new agent sessions: a session that still runs an older server does not share its limits or obey cancel requests. `list_tasks` now returns only the newest 20 tasks unless `limit` is given.
