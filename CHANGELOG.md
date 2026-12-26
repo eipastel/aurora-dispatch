@@ -7,6 +7,8 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-26
+
 This version changes how workers behave and adds a task state. After updating, open new agent sessions once their running tasks are finished: a session that still runs an older server does not know the state `partial` and keeps waiting for such a task.
 
 ### Added
@@ -181,7 +183,8 @@ First public release.
 - A final provider error event (for example a free tier running out) is recognised as a limit and handed off, and any other error explains the failure.
 - Protected paths are read-only for workers, not off limits.
 
-[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.9...HEAD
+[0.1.9]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.5...v0.1.6
