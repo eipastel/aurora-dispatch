@@ -82,7 +82,7 @@ func TestDurableConfigSurvivesAKilledProcess(t *testing.T) {
 	d := newDurable(t)
 	_, runDir := d.start(t)
 	d.sweep(t)
-	d.want(t, "task still running", "MANDATORY OVERRIDE")
+	d.want(t, "task still running", "worker-rules-")
 	kill(t, runDir)
 	d.sweep(t)
 	d.want(t, "after the sweep", userConfig)
@@ -96,7 +96,7 @@ func TestDurableConfigSharedByProcesses(t *testing.T) {
 	a, _ := d.start(t)
 	b, _ := d.start(t)
 	a.restore()
-	d.want(t, "second process still running", "MANDATORY OVERRIDE")
+	d.want(t, "second process still running", "worker-rules-")
 	b.restore()
 	d.want(t, "last release", userConfig)
 	if left := d.backups(t); len(left) != 0 {
@@ -111,7 +111,7 @@ func TestDurableConfigAfterACrashKeepsTheOriginal(t *testing.T) {
 	_, runDir := d.start(t)
 	kill(t, runDir)
 	h, _ := d.start(t)
-	d.want(t, "running", "MANDATORY OVERRIDE")
+	d.want(t, "running", "worker-rules-")
 	h.restore()
 	d.want(t, "after release", userConfig)
 }

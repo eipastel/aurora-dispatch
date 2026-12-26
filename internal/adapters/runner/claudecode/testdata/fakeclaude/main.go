@@ -21,7 +21,7 @@ func main() {
 	case "args":
 		var prompt []byte
 		for i, arg := range os.Args[:len(os.Args)-1] {
-			if arg == "--system-prompt-file" {
+			if arg == "--append-system-prompt-file" {
 				prompt, _ = os.ReadFile(os.Args[i+1])
 			}
 		}

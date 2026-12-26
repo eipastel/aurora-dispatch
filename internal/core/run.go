@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -98,7 +99,7 @@ func (e *Engine) step(ctx context.Context, lt *liveTask, t *task.Task, st *attem
 		st.diffs = append(st.diffs, outcome.Diff)
 	}
 	st.docs = mergeDocuments(st.docs, outcome.Documents)
-	clean, incomplete, reason := splitStatus(outcome.Summary)
+	clean, verdict, reason := splitStatus(outcome.Summary)
 	outcome.Summary = clean
 	if clean != "" {
 		st.message = clean
@@ -106,15 +107,15 @@ func (e *Engine) step(ctx context.Context, lt *liveTask, t *task.Task, st *attem
 
 	switch outcome.Status {
 	case OutcomeCompleted:
-		if incomplete {
-			detail := "the worker reported it could not finish the task"
-			if reason != "" {
-				detail += ": " + reason
-			}
-			e.finalizeFailed(ctx, *t, st, detail)
-			return false
+		switch verdict {
+		case verdictBlocked:
+			e.finalizeFailed(ctx, *t, st, "the worker reported it was blocked: "+cmp.Or(reason, "no reason given"))
+		case verdictIncomplete:
+			outcome.Detail = cmp.Or(reason, "the worker did not say what is missing")
+			e.finalize(ctx, *t, task.StatePartial, st, outcome)
+		default:
+			e.finalize(ctx, *t, task.StateCompleted, st, outcome)
 		}
-		e.finalize(ctx, *t, task.StateCompleted, st, outcome)
 		return false
 	case OutcomeFailed, OutcomeTimedOut:
 		switch {

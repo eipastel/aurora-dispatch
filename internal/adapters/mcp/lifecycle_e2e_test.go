@@ -160,9 +160,10 @@ func TestExampleConfigRuns(t *testing.T) {
 		t.Fatalf("mkdir: %v", err)
 	}
 	submitted := callTool(t, ctx, session, "submit_task", map[string]any{
-		"instructions": "write the report in two halves",
-		"workspace":    ws,
-		"deliverables": []string{"report.md"},
+		"instructions":    "write the report in two halves",
+		"difficulty_hint": "easy",
+		"workspace":       ws,
+		"deliverables":    []string{"report.md"},
 	})
 	id, _ := submitted["task_id"].(string)
 	if submitted["model"] != "cheap/a" {

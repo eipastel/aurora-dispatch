@@ -14,6 +14,11 @@ type Task struct {
 	Workspace string
 	// Outputs lists the requested output kinds.
 	Outputs []OutputKind
+	// Role is the working method the supervisor asked for, empty when it
+	// follows from the outputs.
+	Role Role
+	// Testing is how much the worker checks its own work.
+	Testing Testing
 	// DifficultyHint is the supervisor's hint, empty when not given.
 	DifficultyHint Difficulty
 	// EstimatedDifficulty is the router's own estimate.
@@ -40,7 +45,8 @@ type Task struct {
 	Handoffs []HandoffRecord
 	// Progress is a short text from the latest checkpoint.
 	Progress string
-	// Error explains why State is StateFailed or StateInterrupted.
+	// Error explains why State is StateFailed or StateInterrupted, and what
+	// is missing when it is StatePartial.
 	Error string
 	// CreatedAt is when the task was submitted.
 	CreatedAt time.Time

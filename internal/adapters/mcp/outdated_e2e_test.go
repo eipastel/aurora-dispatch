@@ -53,6 +53,7 @@ func TestAnOutdatedSessionSaysSo(t *testing.T) {
 	for tool, out := range map[string]map[string]any{
 		"submit_task":  submit(),
 		"setup_status": callTool(t, ctx, session, "setup_status", map[string]any{}),
+		"wait_tasks":   callTool(t, ctx, session, "wait_tasks", map[string]any{}),
 	} {
 		notice, _ := out["update_notice"].(string)
 		if !strings.Contains(notice, "9.0.2 is installed") || !strings.Contains(notice, "still runs 9.0.1") {

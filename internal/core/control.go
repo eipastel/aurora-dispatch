@@ -33,20 +33,20 @@ func (e *Engine) Cancel(ctx context.Context, id string) (task.Task, error) {
 	return e.store.Task(ctx, id)
 }
 
-// Resume continues a paused or interrupted task, on the given model when
+// Resume continues a paused, interrupted or partly done task, on the given model when
 // provided, otherwise on the router's choice.
 func (e *Engine) Resume(ctx context.Context, id, model string, allowSwitch *bool) (task.Task, error) {
 	t, err := e.store.Task(ctx, id)
 	if err != nil {
 		return task.Task{}, err
 	}
-	if t.State != task.StatePausedByLimit && t.State != task.StateInterrupted {
-		return task.Task{}, fmt.Errorf("%w: %s is %s; only paused_by_limit and interrupted tasks can be resumed", task.ErrInvalidState, id, t.State)
+	if t.State != task.StatePausedByLimit && !t.State.Resumable() {
+		return task.Task{}, fmt.Errorf("%w: %s is %s; only paused_by_limit, interrupted and partial tasks can be resumed", task.ErrInvalidState, id, t.State)
 	}
 	if model != "" && !e.cat.has(model) {
 		return task.Task{}, fmt.Errorf("%w: %s is not configured", task.ErrModelNotFound, model)
 	}
-	if t.State == task.StateInterrupted {
+	if t.State.Resumable() {
 		err = e.restart(ctx, t, model, allowSwitch)
 	} else {
 		err = e.applyResume(ctx, id, model, allowSwitch)

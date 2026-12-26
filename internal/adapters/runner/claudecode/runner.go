@@ -26,7 +26,7 @@ import (
 )
 
 // DefaultTimeout caps one worker run so a runaway task cannot burn quota.
-const DefaultTimeout = time.Hour
+const DefaultTimeout = core.DefaultTimeLimit
 
 // Config configures the runner.
 type Config struct {
@@ -157,7 +157,7 @@ func isTransient(text string) bool {
 func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, s *stream, watchdog *proc.Watchdog) (stderrTail string, err error) {
 	// In a file, because the claude.cmd that npm installs on Windows cuts the
 	// command line at the first line break, losing the later flags too.
-	promptFile := filepath.Join(spec.RunDir, "system-prompt.md")
+	promptFile := filepath.Join(spec.RunDir, "worker-rules.md")
 	if err := os.WriteFile(promptFile, []byte(core.WorkerInstructions), 0o600); err != nil {
 		return "", fmt.Errorf("write worker instructions: %w", err)
 	}
@@ -173,13 +173,15 @@ func (r *Runner) execute(ctx context.Context, spec core.RunnerSpec, s *stream, w
 	return errBuf.String(), err
 }
 
-// command builds the claude invocation for one run.
+// command builds the claude invocation for one run. The worker rules go on top
+// of Claude Code's own system prompt, which knows how to write code with its
+// tools (ADR-0030).
 func (r *Runner) command(ctx context.Context, spec core.RunnerSpec, promptFile string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, r.cfg.Binary, "-p",
 		"--output-format", "stream-json", "--verbose",
 		"--no-session-persistence",
 		"--model", modelOf(spec.Model),
-		"--system-prompt-file", promptFile,
+		"--append-system-prompt-file", promptFile,
 		"--permission-mode", "bypassPermissions",
 		"--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
 	)
@@ -188,6 +190,8 @@ func (r *Runner) command(ctx context.Context, spec core.RunnerSpec, promptFile s
 		core.WorkerTaskEnv+"="+spec.TaskID,
 		"AURORA_WORKSPACE="+spec.Workspace,
 		"AURORA_CHECKPOINT_PATH="+core.PortablePath(spec.CheckpointPath),
+		// The default prompt would have the worker keep notes in the account.
+		"CLAUDE_CODE_DISABLE_AUTO_MEMORY=1",
 	)
 	if dir := r.configDir(providerOf(spec.Model)); dir != "" {
 		cmd.Env = append(cmd.Env, "CLAUDE_CONFIG_DIR="+dir)

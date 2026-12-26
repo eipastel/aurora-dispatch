@@ -7,20 +7,24 @@ import (
 // taskSummary is the summary shape shared by get_task, list_tasks and
 // wait_tasks.
 type taskSummary struct {
-	TaskID              string     `json:"task_id"`
-	Title               string     `json:"title,omitempty"`
-	State               string     `json:"state"`
-	EstimatedDifficulty string     `json:"estimated_difficulty"`
-	DifficultyHint      string     `json:"difficulty_hint,omitempty"`
-	Model               string     `json:"model"`
-	Handoffs            int        `json:"handoffs"`
-	Progress            string     `json:"progress,omitempty"`
-	CreatedAt           string     `json:"created_at"`
-	UpdatedAt           string     `json:"updated_at"`
-	Error               string     `json:"error,omitempty"`
-	Outputs             []string   `json:"outputs,omitempty"`
-	Usage               []usageOut `json:"usage,omitempty"`
-	NextStep            string     `json:"next_step,omitempty"`
+	TaskID              string `json:"task_id"`
+	Title               string `json:"title,omitempty"`
+	State               string `json:"state"`
+	EstimatedDifficulty string `json:"estimated_difficulty"`
+	DifficultyHint      string `json:"difficulty_hint,omitempty"`
+	Model               string `json:"model"`
+	Handoffs            int    `json:"handoffs"`
+	Progress            string `json:"progress,omitempty"`
+	CreatedAt           string `json:"created_at"`
+	UpdatedAt           string `json:"updated_at"`
+	Error               string `json:"error,omitempty"`
+	// Missing says what a partial task did not deliver.
+	Missing  string     `json:"missing,omitempty"`
+	Role     string     `json:"role,omitempty"`
+	Testing  string     `json:"testing,omitempty"`
+	Outputs  []string   `json:"outputs,omitempty"`
+	Usage    []usageOut `json:"usage,omitempty"`
+	NextStep string     `json:"next_step,omitempty"`
 }
 
 // newSummary projects a task record onto the contract summary.
@@ -37,6 +41,11 @@ func newSummary(t task.Task) taskSummary {
 		CreatedAt:           t.CreatedAt.UTC().Format(rfc3339),
 		UpdatedAt:           t.UpdatedAt.UTC().Format(rfc3339),
 		Error:               t.Error,
+		Role:                string(t.EffectiveRole()),
+		Testing:             string(t.Testing),
+	}
+	if t.State == task.StatePartial {
+		s.Error, s.Missing = "", t.Error
 	}
 	for _, k := range t.Outputs {
 		s.Outputs = append(s.Outputs, string(k))

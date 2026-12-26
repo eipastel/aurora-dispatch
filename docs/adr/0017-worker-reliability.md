@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+Accepted, amended by [ADR-0031](0031-partial-tasks.md): an incomplete task is `partial`, and `BLOCKED` is the marker of a failed one.
 
 ## Context
 

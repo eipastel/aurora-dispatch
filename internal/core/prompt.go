@@ -3,14 +3,16 @@ package core
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/eipastel/aurora-dispatch/internal/core/task"
 )
 
 // BuildPrompt renders the full worker prompt for one execution: the task
-// instructions, the output expectations and the working rules, optionally
-// preceded by a handoff brief.
-func BuildPrompt(t task.Task, brief string, checkpointPath string) string {
+// instructions, the output expectations, the role, how much to test and the
+// time limit, optionally preceded by a handoff brief. The rules every task
+// shares are in WorkerInstructions.
+func BuildPrompt(t task.Task, brief, checkpointPath string, limit time.Duration) string {
 	var b strings.Builder
 	if brief != "" {
 		b.WriteString(brief)
@@ -31,19 +33,26 @@ func BuildPrompt(t task.Task, brief string, checkpointPath string) string {
 		fmt.Fprintf(&b, "- Produce this kind of output: %s.\n", strings.Join(kinds, ", "))
 	}
 	if len(t.Deliverables) > 0 {
-		fmt.Fprintf(&b, "- Write the requested output to exactly these paths inside the workspace: %s.\n",
+		fmt.Fprintf(&b, "- Write the requested output to these exact paths inside the workspace: %s.\n",
 			strings.Join(t.Deliverables, ", "))
 	}
-	b.WriteString("- Work only inside the workspace you were given. Never create files outside it.\n")
-	b.WriteString("- Create only the files listed in the deliverables above. Never create summary, report, README, log, cache or note files: the supervisor receives your summary as data, never as a file. If the task lists no deliverables, create no files at all.\n")
-	b.WriteString("- Do not initialize git repositories and do not leave temporary files behind.\n")
+	b.WriteString("- Work only inside the workspace, and leave in it only what the task needs. Your report is the final message, never a file.\n")
 	if len(t.ProtectedPaths) > 0 {
 		fmt.Fprintf(&b, "- These paths are PROTECTED. Do not modify, move or delete them (reading them is fine): %s.\n",
 			strings.Join(t.ProtectedPaths, ", "))
 	}
+	if section, ok := roleSections[t.EffectiveRole()]; ok {
+		b.WriteString("\n" + section + "\n")
+	}
+	testing := t.Testing
+	if testing == "" { // A task stored by an older version.
+		testing = task.TestingFocused
+	}
+	b.WriteString("\n" + testingSections[testing] + "\n")
+	fmt.Fprintf(&b, "\nTIME LIMIT: this run is stopped after %s. Finish and report before that; if the work will not fit, keep it in a usable state and the checkpoint current.\n", limit)
 	fmt.Fprintf(&b, "\nCHECKPOINT FILE: %s\n", PortablePath(checkpointPath))
-	fmt.Fprintf(&b, "Keep the JSON checkpoint at exactly this absolute path, updated after every finished step.\n")
+	fmt.Fprintf(&b, "Keep the JSON checkpoint at exactly this absolute path, updated after every major milestone.\n")
 	b.WriteString("\nFINAL MESSAGE\n")
-	b.WriteString("- When you finish, your final message must be a short summary of what you did and anything the supervisor must know. It is delivered as the task result. End it with a last line that is exactly AURORA-STATUS: DONE when every requirement is met, or AURORA-STATUS: INCOMPLETE - <short reason> when anything is missing.\n")
+	b.WriteString("- End with a short summary of what you did, what you checked and what the supervisor must know. Its last line is exactly AURORA-STATUS: DONE, AURORA-STATUS: INCOMPLETE - <what is missing> or AURORA-STATUS: BLOCKED - <reason>.\n")
 	return b.String()
 }

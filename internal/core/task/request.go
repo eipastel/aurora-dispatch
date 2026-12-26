@@ -15,6 +15,10 @@ type Request struct {
 	Workspace string
 	// Outputs lists requested output kinds as raw strings.
 	Outputs []string
+	// Role is the raw working method; empty derives it from Outputs.
+	Role string
+	// Testing is the raw testing level; empty means focused.
+	Testing string
 	// DifficultyHint is an optional hint, not an order.
 	DifficultyHint string
 	// Model optionally forces a model, <provider>/<model>.
@@ -58,6 +62,12 @@ func (r Request) Validate() error {
 		}
 	}
 	if _, err := ParseOutputKinds(r.Outputs); err != nil {
+		return err
+	}
+	if _, err := ParseRole(r.Role); err != nil {
+		return err
+	}
+	if _, err := ParseTesting(r.Testing); err != nil {
 		return err
 	}
 	for _, glob := range r.ProtectedPaths {

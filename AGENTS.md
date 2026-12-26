@@ -18,7 +18,7 @@ This file is the single source of truth for every AI agent and human working in 
 
 ## What this project is
 
-aurora-dispatch is an open-source MCP server written in Go. A calling agent delegates tasks to it. It estimates difficulty, routes each task to the best available AI model, runs it in a worker (an opencode-based harness with our own instructions, not opencode's defaults) inside a caller-defined workspace, and returns the result. When a model hits its limit, another model continues the task exactly where it stopped.
+aurora-dispatch is an open-source MCP server written in Go. A calling agent delegates tasks to it. It estimates difficulty, routes each task to the best available AI model, runs it in a worker (opencode or Claude Code, with our worker rules on top of the harness's own prompt) inside a caller-defined workspace, and returns the result. When a model hits its limit, another model continues the task exactly where it stopped.
 
 Read `docs/architecture.md` before touching the structure.
 
@@ -68,7 +68,7 @@ Read `docs/architecture.md` before touching the structure.
 
 ## Safety
 
-- The caller's protected paths are communicated to the worker through its instructions; aurora-dispatch never reverts workspace changes, because other sessions may legitimately change the same workspace in parallel. Files that are not deliverables are forbidden by the worker instructions; the summary travels only in the result bundle (ADR-0011, ADR-0008).
+- The caller's protected paths are communicated to the worker through its instructions; aurora-dispatch never reverts workspace changes, because other sessions may legitimately change the same workspace in parallel. Reports, notes, logs and files the task does not need are forbidden by the worker instructions; the summary travels only in the result bundle (ADR-0011, ADR-0008, ADR-0030).
 - There is no worker-count limit. Concurrency is limited only by each provider's own quota and by the optional queue of each model (`max_concurrent`), which every server process shares (ADR-0022). Several tasks may run in parallel in the same workspace; the caller coordinates them through the instructions (ADR-0012).
 
 ## Changes

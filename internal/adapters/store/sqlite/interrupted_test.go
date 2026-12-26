@@ -26,11 +26,17 @@ func TestReplaceTaskLetsOnlyOneProcessResume(t *testing.T) {
 	}
 }
 
-func TestInterruptedTaskKeepsItsCheckpointAsLongAsItsResult(t *testing.T) {
+func TestResumableTaskKeepsItsCheckpointAsLongAsItsResult(t *testing.T) {
+	for _, state := range []task.State{task.StateInterrupted, task.StatePartial} {
+		t.Run(string(state), func(t *testing.T) { checkCheckpointKept(t, state) })
+	}
+}
+
+func checkCheckpointKept(t *testing.T, state task.State) {
 	ctx := context.Background()
 	s := openStore(t)
 	now := time.Now()
-	must(t, s.PutTask(ctx, task.Task{ID: "t_1", State: task.StateInterrupted}))
+	must(t, s.PutTask(ctx, task.Task{ID: "t_1", State: state}))
 	must(t, s.PutCheckpoint(ctx, "t_1", task.Checkpoint{Plan: "p"}))
 	must(t, s.PutResult(ctx, "t_1", task.ResultBundle{}, now.Add(time.Hour)))
 	for _, step := range []struct {

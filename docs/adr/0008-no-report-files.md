@@ -1,6 +1,6 @@
 # ADR-0008: No report files in workspaces
 
-Date: 2026-12-19. Status: accepted.
+Date: 2026-12-19. Status: accepted, amended by [ADR-0030](0030-worker-rules-on-top-of-the-harness-prompt.md): the worker creates the files the task needs; reports and notes stay forbidden.
 
 ## Context
 

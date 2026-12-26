@@ -27,8 +27,18 @@ func TestHarnessInstallAndRestore(t *testing.T) {
 		t.Fatalf("config not written: %v", err)
 	}
 	data, _ := os.ReadFile(path)
-	if !strings.Contains(string(data), "MANDATORY OVERRIDE") {
-		t.Error("config should carry the aurora system prompt")
+	var cfg struct {
+		Instructions []string                  `json:"instructions"`
+		Agents       map[string]map[string]any `json:"agents"`
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil || len(cfg.Instructions) != 1 {
+		t.Fatalf("instructions = %v, %v; want the worker rules file", cfg.Instructions, err)
+	}
+	if rules, err := os.ReadFile(cfg.Instructions[0]); err != nil || string(rules) != core.WorkerInstructions {
+		t.Errorf("worker rules file: %v, %d bytes", err, len(rules))
+	}
+	if _, replaced := cfg.Agents["aurora"]["system"]; replaced {
+		t.Error("the agent must keep the harness's own system prompt")
 	}
 	h.restore()
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -259,7 +269,7 @@ func TestHarnessSharedByParallelTasks(t *testing.T) {
 	// The first task finishing must not remove the config the second needs.
 	a.restore()
 	data, _ := os.ReadFile(path)
-	if !strings.Contains(string(data), "MANDATORY OVERRIDE") {
+	if !strings.Contains(string(data), "worker-rules-") {
 		t.Fatal("config removed while another task still runs")
 	}
 	// The last task out restores the user's original file exactly.
@@ -288,7 +298,7 @@ func TestHarnessLeavesNoTraceAfterParallelTasks(t *testing.T) {
 
 func TestConfigJSONCapsContextGrowth(t *testing.T) {
 	r := New(Config{MaxSteps: 42}, nil)
-	data, err := r.configJSON()
+	data, err := r.configJSON(core.RunnerSpec{RunDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}

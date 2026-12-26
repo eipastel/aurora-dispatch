@@ -114,7 +114,7 @@ type OpenCodeFile struct {
 	// MaxSteps caps the agent steps of one worker run, default 150.
 	MaxSteps int `json:"max_steps,omitempty"`
 	// TaskTimeoutSeconds caps the wall-clock time of one worker run, default
-	// 3600. It applies to the workers of claude accounts too, and a task may
+	// 14400. It applies to the workers of claude accounts too, and a task may
 	// set its own limit.
 	TaskTimeoutSeconds int `json:"task_timeout_seconds,omitempty"`
 	// StallTimeoutSeconds stops a worker run that prints nothing for that

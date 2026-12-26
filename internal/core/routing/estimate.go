@@ -33,7 +33,9 @@ type signals struct {
 // Estimate implements Estimator. The supervisor's hint decides: it read the
 // task, while the heuristic only sees its shape and English keywords. Without
 // a hint it weighs instruction size, listed steps, requested outputs and
-// keyword signals.
+// keyword signals, and never goes below medium: a short text, one in another
+// language or one that only points at a file with the real task says nothing
+// about how hard the task is.
 func (HeuristicEstimator) Estimate(req task.Request) task.Difficulty {
 	if hint, err := task.ParseDifficulty(req.DifficultyHint); err == nil && req.DifficultyHint != "" {
 		return hint
@@ -94,18 +96,14 @@ var listItem = regexp.MustCompile(`(?m)^\s*(?:[-*•]|\(?\w{1,2}[.)])\s+\S`)
 // listedSteps counts the list entries of the instructions.
 func listedSteps(text string) int { return len(listItem.FindAllStringIndex(text, -1)) }
 
-// rankFromScore clamps a raw score into a difficulty.
+// rankFromScore clamps a raw score into a difficulty, medium at least.
 func rankFromScore(score int) task.Difficulty {
-	level := 0
+	level := 2
 	switch {
 	case score >= 10:
 		level = 4
 	case score >= 7:
 		level = 3
-	case score >= 4:
-		level = 2
-	case score >= 2:
-		level = 1
 	}
 	return rankToDifficulty(level)
 }

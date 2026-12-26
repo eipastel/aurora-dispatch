@@ -19,6 +19,10 @@ type ModelConfig struct {
 	Manual bool
 }
 
+// DefaultTimeLimit caps one worker run. It only has to stop a runaway worker:
+// one that hangs is stopped much earlier, for printing nothing.
+const DefaultTimeLimit = 4 * time.Hour
+
 // Config carries everything the engine needs, injected by the composition
 // root. It is plain data: no environment reads happen here.
 type Config struct {
@@ -26,6 +30,9 @@ type Config struct {
 	Models []ModelConfig
 	// Retention is how long result bundles are kept.
 	Retention time.Duration
+	// TimeLimit is how long one worker run may take when the task sets no
+	// limit of its own. Zero means DefaultTimeLimit.
+	TimeLimit time.Duration
 	// PollInterval is how often waiting calls poll the store.
 	PollInterval time.Duration
 	// LimitCooldown is how long a model that hit its limit is skipped by every

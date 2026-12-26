@@ -2,6 +2,8 @@ package routing
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eipastel/aurora-dispatch/internal/core/task"
@@ -140,9 +142,11 @@ func TestSelectExcludedAndUnavailable(t *testing.T) {
 
 func TestHeuristicEstimator(t *testing.T) {
 	e := NewHeuristicEstimator()
-	trivial := e.Estimate(task.Request{Instructions: "add two numbers"})
-	if trivial != task.DifficultyTrivial {
-		t.Errorf("simple task = %s, want trivial", trivial)
+	// A short text may point at a file with a large task, in any language.
+	for _, short := range []string{"add two numbers", "Leia o arquivo tarefa.txt: ele tem a tarefa completa. Execute-a."} {
+		if got := e.Estimate(task.Request{Instructions: short}); got != task.DifficultyMedium {
+			t.Errorf("%q = %s, want medium", short, got)
+		}
 	}
 	hard := e.Estimate(task.Request{
 		Instructions: "Design and implement a distributed database migration with authentication, encryption and performance optimization. First refactor the parser, then rewrite the protocol layer. Also add tests to prove there is no race or leak, and audit the security of the transaction algorithm. After that optimize the schema and verify the concurrent behavior.",
@@ -168,8 +172,11 @@ func TestHintDecidesTheDifficulty(t *testing.T) {
 
 // Steps count in any language, because the keywords are English only.
 func TestEstimatorCountsListedSteps(t *testing.T) {
-	prose := "Corrigir a tela, ajustar o menu, trocar o texto e conferir o som"
-	steps := "1. Corrigir a tela\n2. Ajustar o menu\n- Trocar o texto\n* Conferir o som"
+	items := []string{"Corrigir a tela inicial do jogo", "Ajustar o menu de cima", "Trocar o texto da ajuda",
+		"Conferir o som de cada passo", "Alinhar os ícones do mapa", "Rever as cores do inventário", "Encurtar a abertura"}
+	items = slices.Repeat(items, 5) // Long enough for the steps to decide.
+	prose := strings.Join(items, ", ")
+	steps := "- " + strings.Join(items, "\n- ")
 	e := NewHeuristicEstimator()
 	a, _ := e.Estimate(task.Request{Instructions: prose}).Rank()
 	b, _ := e.Estimate(task.Request{Instructions: steps}).Rank()

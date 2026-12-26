@@ -9,13 +9,13 @@ import (
 )
 
 // finalTasks selects the ids of the finished tasks; it takes finalStates.
-const finalTasks = `SELECT id FROM tasks WHERE state IN (?, ?, ?, ?)`
+const finalTasks = `SELECT id FROM tasks WHERE state IN (?, ?, ?, ?, ?)`
 
-// resumableTasks selects the interrupted tasks whose result has not expired.
+// resumableTasks selects the tasks that can be resumed and whose result has not expired.
 // Their checkpoints are what a resume continues from.
-const resumableTasks = `SELECT id FROM tasks WHERE state = ? AND id IN (SELECT task_id FROM results)`
+const resumableTasks = `SELECT id FROM tasks WHERE state IN (?, ?) AND id IN (SELECT task_id FROM results)`
 
-var finalStates = []any{string(task.StateCompleted), string(task.StateFailed), string(task.StateCancelled), string(task.StateInterrupted)}
+var finalStates = []any{string(task.StateCompleted), string(task.StateFailed), string(task.StateCancelled), string(task.StateInterrupted), string(task.StatePartial)}
 
 // PurgeExpired deletes the result bundles whose retention ended before now,
 // what finished tasks left behind and the rests that ended.
@@ -33,7 +33,7 @@ func (s *Store) PurgeExpired(ctx context.Context, now time.Time) error {
 	}
 	if err := s.exec(ctx, "purge checkpoints",
 		`DELETE FROM checkpoints WHERE task_id IN (`+finalTasks+`) AND task_id NOT IN (`+resumableTasks+`)`,
-		append(slices.Clone(finalStates), string(task.StateInterrupted))...); err != nil {
+		append(slices.Clone(finalStates), string(task.StateInterrupted), string(task.StatePartial))...); err != nil {
 		return err
 	}
 	return s.exec(ctx, "purge rests", `DELETE FROM model_rests WHERE until <= ?`, now.UnixNano())

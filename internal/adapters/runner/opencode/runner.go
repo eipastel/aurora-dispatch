@@ -1,6 +1,7 @@
 // Package opencode implements the core runner port on top of the opencode
-// harness, driven with aurora-dispatch's own instructions instead of the
-// harness defaults. See docs/adr/0002-opencode-integration.md.
+// harness, with aurora-dispatch's worker rules on top of the harness's own
+// prompt. See docs/adr/0002-opencode-integration.md and
+// docs/adr/0030-worker-rules-on-top-of-the-harness-prompt.md.
 package opencode
 
 import (
@@ -31,6 +32,8 @@ type Runner struct {
 	creds    Credentials
 	// backups is nil when no state directory was configured.
 	backups *configbackup.Store
+	// stateDir holds the worker rules file; empty means the run directory.
+	stateDir string
 }
 
 // Config configures the runner.
@@ -61,7 +64,7 @@ const (
 	// DefaultMaxSteps is the step cap of one worker run.
 	DefaultMaxSteps = 150
 	// DefaultTimeout is the time cap of one worker run.
-	DefaultTimeout = time.Hour
+	DefaultTimeout = core.DefaultTimeLimit
 )
 
 // New returns a runner.
@@ -81,7 +84,7 @@ func New(cfg Config, logger *slog.Logger) *Runner {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = DefaultTimeout
 	}
-	r := &Runner{bin: cfg.Binary, agent: cfg.Agent, logger: logger, installs: newWorkspaceInstalls(), maxSteps: cfg.MaxSteps, timeout: cfg.Timeout, stall: cfg.StallTimeout, creds: cfg.Credentials}
+	r := &Runner{bin: cfg.Binary, agent: cfg.Agent, logger: logger, installs: newWorkspaceInstalls(), maxSteps: cfg.MaxSteps, timeout: cfg.Timeout, stall: cfg.StallTimeout, creds: cfg.Credentials, stateDir: cfg.StateDir}
 	if cfg.StateDir != "" {
 		r.backups = configbackup.New(cfg.StateDir, logger)
 	}

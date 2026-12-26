@@ -21,7 +21,7 @@ The supervisor can start many tasks in parallel and keep working while they run.
 3. **Parallel by default.** There is no cap on workers. Only each provider's own quota limits throughput.
 4. **The caller defines the boundaries.** The caller says what must not be touched, for example because another session is working there. aurora-dispatch passes that to the worker as instructions; it does not enforce or revert anything ([ADR-0011](adr/0011-remove-guard-revert.md)).
 5. **Leave no trace.** When a task ends, the workspace contains exactly what the task asked for. No logs, caches, sessions, checkpoints or temporary files.
-6. **Our instructions, not the harness defaults.** Workers run in an opencode-based harness driven by our own prompts and rules, replacing the harness's built-in instructions and guardrails.
+6. **The harness knows how to code, we say how to be a worker.** Workers keep the harness's own prompt. Our rules are added on top: work alone, stay in the workspace, keep a checkpoint, report honestly ([ADR-0030](adr/0030-worker-rules-on-top-of-the-harness-prompt.md)).
 7. **Everything is replaceable.** Providers, the harness, storage and the transport are adapters behind interfaces.
 
 ## Who it is for

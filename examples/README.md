@@ -28,7 +28,8 @@ opencode, an SDK script). The interesting calls:
    {
      "instructions": "write the report in two halves",
      "workspace": "/absolute/path/of/an/existing/dir",
-     "deliverables": ["report.md"]
+     "deliverables": ["report.md"],
+     "difficulty_hint": "easy"
    }
    ```
    The reply carries `task_id`, `state`, `estimated_difficulty` and the
@@ -56,8 +57,8 @@ aurora-dispatch -config examples/real/config.json
 ```
 
 Submit a task the same way as above. The worker runs inside the workspace
-with aurora-dispatch's instructions, writes its checkpoints outside the
-workspace, and the workspace ends with exactly the requested deliverables.
+with aurora-dispatch's rules on top of opencode's own prompt, writes its
+checkpoints outside the workspace, and leaves in it only what the task needs.
 
 ## Registering with your agent
 

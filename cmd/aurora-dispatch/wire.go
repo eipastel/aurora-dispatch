@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/eipastel/aurora-dispatch/internal/adapters/credentials"
+	"github.com/eipastel/aurora-dispatch/internal/adapters/gitchanges"
 	"github.com/eipastel/aurora-dispatch/internal/adapters/history"
 	"github.com/eipastel/aurora-dispatch/internal/adapters/installed"
 	auroramcp "github.com/eipastel/aurora-dispatch/internal/adapters/mcp"
@@ -101,7 +102,9 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 	general, restore := buildRunner(cfg, layout, l.pool, logger)
 	runner := routingRunner{claude: claude, general: general}
 	engine := core.NewEngine(coreConfig(cfg), store, scratch.New(layout.RunsDir()), runner,
-		[]core.Provider{provider}, logger, core.WithHistory(historyRecorder(layout)))
+		[]core.Provider{provider}, logger, core.WithHistory(historyRecorder(layout)),
+		// The opencode runner swaps these two while a task runs.
+		core.WithChangeTracker(gitchanges.New("opencode.json", ".opencode/opencode.json")))
 	l.plans.Bind(engine, func(name string) (float64, float64, bool) {
 		reading, known, _ := l.guard.State(name)
 		return reading.SessionPercent, reading.WeeklyPercent, known
@@ -158,6 +161,7 @@ func (a *app) run(ctx context.Context, transport mcp.Transport) error {
 func coreConfig(cfg platform.File) core.Config {
 	return core.Config{
 		Retention:              cfg.Retention(),
+		TimeLimit:              time.Duration(cfg.OpenCode.TaskTimeoutSeconds) * time.Second,
 		LimitCooldown:          cfg.LimitCooldown(),
 		AccountLimitCooldown:   cfg.AccountLimitCooldown(),
 		PollInterval:           250 * time.Millisecond,

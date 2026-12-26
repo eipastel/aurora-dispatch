@@ -65,13 +65,13 @@ func (e *Engine) finalize(ctx context.Context, t task.Task, final task.State, st
 		return
 	}
 	bundle := e.bundle(stored, final, st, outcome)
-	if final == task.StateInterrupted {
+	if final.Resumable() {
 		e.keepCheckpoint(ctx, t.ID)
 	}
 	// Keep the last progress line on the record: the checkpoints are purged.
 	stored = e.withProgress(ctx, stored)
 	stored.State = final
-	if final == task.StateFailed || final == task.StateInterrupted {
+	if final == task.StateFailed || final.Resumable() {
 		stored.Error = outcome.Detail
 	}
 	stored.UpdatedAt = e.now()
@@ -194,6 +194,8 @@ func summaryFor(final task.State, outcome Outcome, changes []task.FileChange) st
 	switch final {
 	case task.StateCompleted:
 		return fmt.Sprintf("%s Files changed: %d.", outcome.Summary, len(changes))
+	case task.StatePartial:
+		return fmt.Sprintf("%s Missing: %s. Files changed: %d.", outcome.Summary, strings.TrimSuffix(outcome.Detail, "."), len(changes))
 	case task.StateCancelled:
 		return fmt.Sprintf("%s The worker's changes remain in the workspace.", outcome.Summary)
 	default:

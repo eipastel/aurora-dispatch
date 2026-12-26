@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"path/filepath"
 	"strings"
@@ -66,6 +67,7 @@ func (e *Engine) attempt(ctx context.Context, t task.Task, model, runDir, brief 
 	}
 	defer leave()
 	e.setRunning(t.ID, model)
+	limit := cmp.Or(t.TimeLimit, e.cfg.TimeLimit, DefaultTimeLimit)
 	checkpointPath := filepath.Join(runDir, "checkpoint.json")
 	spec := RunnerSpec{
 		TaskID:         t.ID,
@@ -73,19 +75,22 @@ func (e *Engine) attempt(ctx context.Context, t task.Task, model, runDir, brief 
 		Workspace:      t.Workspace,
 		RunDir:         runDir,
 		CheckpointPath: checkpointPath,
-		Prompt:         BuildPrompt(t, brief, checkpointPath),
+		Prompt:         BuildPrompt(t, brief, checkpointPath, limit),
 		Deliverables:   t.Deliverables,
-		TimeLimit:      t.TimeLimit,
+		TimeLimit:      limit,
 	}
+	withTracked := e.trackChanges(ctx, t)
 	started := e.now()
 	outcome, err := e.runner.Run(ctx, spec)
 	seconds := e.now().Sub(started).Seconds()
+	files := withTracked(outcome.FilesChanged)
 	if err != nil {
 		if ctx.Err() != nil {
-			return Outcome{Status: OutcomeFailed, Detail: "worker stopped: task cancelled"}
+			return Outcome{Status: OutcomeFailed, Detail: "worker stopped: task cancelled", FilesChanged: files}
 		}
-		return Outcome{Status: OutcomeFailed, Detail: err.Error()}
+		return Outcome{Status: OutcomeFailed, Detail: err.Error(), FilesChanged: files}
 	}
+	outcome.FilesChanged = files
 	outcome.Duration = time.Duration(seconds * float64(time.Second))
 	if outcome.Status == OutcomeCompleted && strings.TrimSpace(outcome.Summary) == "" {
 		outcome.Status = OutcomeFailed
