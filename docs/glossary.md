@@ -17,7 +17,11 @@ Use these terms exactly. Code, docs and tool names must follow them.
 | **Router** | The component that estimates difficulty and chooses the model for a task. |
 | **Forced model** | A model the supervisor explicitly requires. The router never overrides it. |
 | **Runner** | The adapter that starts and controls a worker (opencode first). |
-| **Harness** | The agent program a runner drives (opencode). Runs with aurora-dispatch's own instructions instead of its defaults. |
+| **Harness** | The agent program a runner drives (opencode). Keeps its own prompt; aurora-dispatch's worker rules are added to it. |
+| **Worker rules** | What every worker is told besides the harness's prompt (`core.WorkerInstructions`). |
+| **Role** | The worker's method: `coder`, `reviewer`, `tester` or `writer`. |
+| **Testing level** | How much a worker checks its own work: `none`, `build`, `focused` or `full`. |
+| **Partial** | A task whose worker delivered useful work and named what is missing. Can be resumed. |
 | **Checkpoint** | A saved snapshot of task progress: plan, finished steps, files touched, what remains. Written while the worker runs. |
 | **Handoff** | Moving a task from one model to another after a limit is hit, using a brief built from the latest checkpoint. |
 | **Handoff brief** | The text given to the new worker so it continues exactly where the previous one stopped. |

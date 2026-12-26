@@ -13,7 +13,7 @@ type InstalledVersion interface {
 	Replacement(ctx context.Context) string
 }
 
-// WithInstalledVersion makes submit_task and setup_status say when the
+// WithInstalledVersion makes submit_task, wait_tasks and setup_status say when the
 // session runs an outdated server.
 func WithInstalledVersion(v InstalledVersion) Option {
 	return func(s *Server) { s.installed = v }

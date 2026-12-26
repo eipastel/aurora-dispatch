@@ -146,7 +146,7 @@ type Store interface {
 	UsageTotals(ctx context.Context, from, to *time.Time, model string) (UsageTotals, error)
 	// PurgeExpired deletes the result bundles whose retention ended before
 	// now, the checkpoints, queue entries and cancel requests of finished
-	// tasks, and the rests that ended. An interrupted task keeps its
+	// tasks, and the rests that ended. A resumable task keeps its
 	// checkpoints as long as its result.
 	PurgeExpired(ctx context.Context, now time.Time) error
 	// Close releases the store resources.

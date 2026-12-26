@@ -40,18 +40,19 @@ func (e *Engine) finalizeInterrupted(ctx context.Context, t task.Task, st *attem
 	})
 }
 
-// keepCheckpoint stores the newest checkpoint before its run directory goes.
+// keepCheckpoint stores the newest checkpoint of a task that can be resumed
+// before its run directory goes.
 func (e *Engine) keepCheckpoint(ctx context.Context, id string) {
 	cp, ok, err := e.scratch.ReadCheckpoint(id)
 	if err == nil && ok {
 		err = e.store.PutCheckpoint(ctx, id, cp)
 	}
 	if err != nil {
-		e.logger.Error("keep checkpoint of interrupted task", "task", id, "error", err)
+		e.logger.Error("keep checkpoint of resumable task", "task", id, "error", err)
 	}
 }
 
-// earlierAttempts returns what a task did before it was interrupted, as far
+// earlierAttempts returns what a task did before it stopped, as far
 // as it is known.
 func (e *Engine) earlierAttempts(ctx context.Context, id string) (*attemptState, error) {
 	usage, err := e.store.TaskUsage(ctx, id)
@@ -69,7 +70,7 @@ func (e *Engine) earlierAttempts(ctx context.Context, id string) (*attemptState,
 	return st, nil
 }
 
-// restart runs an interrupted task again in this process, from its last
+// restart runs an interrupted or partly done task again in this process, from its last
 // checkpoint.
 func (e *Engine) restart(ctx context.Context, t task.Task, model string, allowSwitch *bool) error {
 	if err := e.checkWorkspace(t.Workspace); err != nil {
@@ -83,7 +84,8 @@ func (e *Engine) restart(ctx context.Context, t task.Task, model string, allowSw
 	if err != nil {
 		return err
 	}
-	reason, _, _ := strings.Cut(t.Error, ";")
+	from := t.State
+	reason := stopReason(t)
 	ls := &loopState{
 		excluded: exclusions{}, brief: buildBrief(t, cp, t.Model, reason, e.now()),
 		lastModel: t.Model, pauseReason: reason,
@@ -95,7 +97,7 @@ func (e *Engine) restart(ctx context.Context, t task.Task, model string, allowSw
 		t.AllowModelSwitch = *allowSwitch
 	}
 	t.State, t.Error, t.UpdatedAt = task.StateQueued, "", e.now()
-	won, err := e.store.ReplaceTask(ctx, t, task.StateInterrupted)
+	won, err := e.store.ReplaceTask(ctx, t, from)
 	if err != nil {
 		return err
 	}
@@ -103,6 +105,15 @@ func (e *Engine) restart(ctx context.Context, t task.Task, model string, allowSw
 		return fmt.Errorf("%w: %s was already resumed", task.ErrInvalidState, t.ID)
 	}
 	e.start(t, st, ls)
-	e.logger.Info("interrupted task resumed", "task", t.ID)
+	e.logger.Info("task resumed", "task", t.ID, "from", string(from))
 	return nil
+}
+
+// stopReason tells the next worker why the last one stopped.
+func stopReason(t task.Task) string {
+	if t.State == task.StatePartial {
+		return "it finished and reported this as missing: " + t.Error
+	}
+	reason, _, _ := strings.Cut(t.Error, ";")
+	return reason
 }

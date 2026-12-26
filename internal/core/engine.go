@@ -23,6 +23,7 @@ type Engine struct {
 	runner    Runner
 	estimator routing.Estimator
 	history   HistoryRecorder
+	tracker   ChangeTracker
 	cat       *catalog
 	logger    *slog.Logger
 	now       func() time.Time
@@ -191,6 +192,8 @@ func (e *Engine) record(req task.Request, estimated task.Difficulty, model strin
 		Instructions:        req.Instructions,
 		Workspace:           req.Workspace,
 		Outputs:             mustKinds(req.Outputs),
+		Role:                task.Role(req.Role),
+		Testing:             mustTesting(req.Testing),
 		DifficultyHint:      task.Difficulty(req.DifficultyHint),
 		EstimatedDifficulty: estimated,
 		ForcedModel:         req.Model,
@@ -223,4 +226,10 @@ func allowSwitch(req task.Request) bool {
 func mustKinds(raw []string) []task.OutputKind {
 	kinds, _ := task.ParseOutputKinds(raw)
 	return kinds
+}
+
+// mustTesting converts a validated testing level; Validate ran before.
+func mustTesting(raw string) task.Testing {
+	level, _ := task.ParseTesting(raw)
+	return level
 }

@@ -1,7 +1,7 @@
 # Task history format
 
-aurora-dispatch records every finished task — `completed`, `failed` or
-`cancelled` — outside any workspace, under the history directory of the
+aurora-dispatch records every finished task — `completed`, `partial`,
+`failed`, `cancelled` or `interrupted` — outside any workspace, under the history directory of the
 state directory (default `~/.aurora-dispatch/history/`). The format is stable
 and documented here so other tools can read it.
 
@@ -14,14 +14,14 @@ One JSON object per line, appended in completion order. Fields:
 | `task_id` | The task id. |
 | `title` | The task label, may be empty. |
 | `workspace` | Absolute workspace path. |
-| `state` | Final state: `completed`, `failed` or `cancelled`. |
+| `state` | Final state: `completed`, `partial`, `failed`, `cancelled` or `interrupted`. |
 | `created_at` | RFC 3339 UTC, when the task was submitted. |
 | `updated_at` | RFC 3339 UTC, when the task reached its final state. |
 | `models` | Comma-separated model ids in the order the task used them. |
 | `duration_seconds` | Total wall time of the worker attempts. |
 | `input_tokens` / `output_tokens` | Summed token totals. |
 | `cost_usd` | Summed cost in USD the harness reported (0 when unknown). |
-| `changed_files` | Number of files the worker reported changing. |
+| `changed_files` | Number of files that changed, as in `get_result`. |
 | `handoff_count` | How many times the task changed model. |
 | `summary` | One sentence, at most 200 characters. |
 

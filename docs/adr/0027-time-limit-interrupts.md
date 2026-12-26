@@ -1,6 +1,6 @@
 # ADR-0027: The time limit interrupts a task instead of failing it
 
-Date: 2026-12-22. Status: accepted. Extends [ADR-0024](0024-resume-interrupted-tasks.md).
+Date: 2026-12-22. Status: accepted. Extends [ADR-0024](0024-resume-interrupted-tasks.md). Since 2026-12-26 the default is 4 hours instead of one: it cut 33 recorded tasks that were working, and a worker that hangs is stopped much earlier ([ADR-0029](0029-stalled-workers.md)). The worker is told its limit.
 
 ## Context
 

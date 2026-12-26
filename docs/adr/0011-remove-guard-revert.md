@@ -1,6 +1,6 @@
 # ADR-0011: Remove workspace guard enforcement and reverts
 
-Date: 2026-12-19. Status: accepted. Supersedes
+Date: 2026-12-19. Status: accepted, amended by [ADR-0032](0032-changes-from-git.md): git completes the change list. Supersedes
 [ADR-0004](0004-workspace-snapshot-and-revert-policy.md).
 
 ## Context

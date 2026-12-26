@@ -15,13 +15,15 @@ type submitTaskIn struct {
 	Instructions     string   `json:"instructions" jsonschema:"What to do."`
 	Workspace        string   `json:"workspace" jsonschema:"Absolute path of an existing directory."`
 	Output           []string `json:"output,omitempty" jsonschema:"Any of code, docs, explanation, analysis, review, research."`
-	DifficultyHint   string   `json:"difficulty_hint,omitempty" jsonschema:"How hard the task is: trivial, easy, medium, hard or critical. Always set it: you know the task, and it decides which model runs it."`
+	Role             string   `json:"role,omitempty" jsonschema:"How the worker works: coder, reviewer (changes nothing, reports findings), tester or writer (documentation). Default: taken from output."`
+	Testing          string   `json:"testing,omitempty" jsonschema:"How much the worker checks its work, always after writing everything: none (you check later), build (only that it compiles), focused (the quickest checks that cover the change, the default) or full (every check of the project). Use none or build when several workers write code at once, and run the tests once at the end."`
+	DifficultyHint   string   `json:"difficulty_hint,omitempty" jsonschema:"How hard the task is: trivial, easy, medium, hard or critical. Always set it: you know the task, and it decides which model runs it. Without it the server guesses, medium at least."`
 	Model            string   `json:"model,omitempty" jsonschema:"Forced model, provider/model. Force a manual model only when the user asked for it."`
 	AllowModelSwitch *bool    `json:"allow_model_switch,omitempty" jsonschema:"Allow a handoff when the model hits its limit. Default true unless model is set."`
 	ProtectedPaths   []string `json:"protected_paths,omitempty" jsonschema:"Globs relative to the workspace that must not be modified."`
-	Deliverables     []string `json:"deliverables,omitempty" jsonschema:"Paths relative to the workspace where the real product of the task must be written. Never for a summary or report of what was done."`
+	Deliverables     []string `json:"deliverables,omitempty" jsonschema:"Paths relative to the workspace that the task must produce exactly there. Optional: the worker creates the files the task needs anyway. Never for a summary or report of what was done."`
 	Title            string   `json:"title,omitempty" jsonschema:"Short label for listings."`
-	TimeLimitSeconds int      `json:"time_limit_seconds,omitempty" jsonschema:"How long one worker run may take, up to 86400. Default 3600 unless configured otherwise. Raise it for large tasks; a task stopped by it becomes interrupted and resume_task continues it."`
+	TimeLimitSeconds int      `json:"time_limit_seconds,omitempty" jsonschema:"How long one worker run may take, up to 86400. Default 14400 unless configured otherwise. A task stopped by it becomes interrupted and resume_task continues it."`
 }
 
 // submitTaskOut is the submit_task output.
@@ -43,6 +45,8 @@ func (s *Server) submitTask(ctx context.Context, _ *mcp.CallToolRequest, in subm
 		Instructions:     in.Instructions,
 		Workspace:        normalizeWorkspace(in.Workspace),
 		Outputs:          in.Output,
+		Role:             in.Role,
+		Testing:          in.Testing,
 		DifficultyHint:   in.DifficultyHint,
 		Model:            in.Model,
 		AllowModelSwitch: in.AllowModelSwitch,
@@ -61,7 +65,7 @@ func (s *Server) submitTask(ctx context.Context, _ *mcp.CallToolRequest, in subm
 		State:               string(t.State),
 		EstimatedDifficulty: string(t.EstimatedDifficulty),
 		Model:               t.Model,
-		NextStep:            submitNextStep,
+		NextStep:            submitHint(t),
 		UpdateNotice:        s.updateNotice(ctx),
 	}, nil
 }
@@ -143,6 +147,8 @@ type waitTasksOut struct {
 	TimedOut bool          `json:"timed_out"`
 	Pending  int           `json:"pending"`
 	NextStep string        `json:"next_step,omitempty"`
+	// UpdateNotice is here too, because a long session may never submit again.
+	UpdateNotice string `json:"update_notice,omitempty"`
 }
 
 // waitTasks blocks until the condition is met or the timeout passes.
@@ -155,24 +161,29 @@ func (s *Server) waitTasks(ctx context.Context, _ *mcp.CallToolRequest, in waitT
 	if len(ids) == 0 {
 		ids = s.unreportedIDs()
 		if len(ids) == 0 {
-			return nil, waitTasksOut{Tasks: []taskSummary{}, NextStep: untrackedNextStep}, nil
+			return nil, waitTasksOut{Tasks: []taskSummary{}, NextStep: untrackedNextStep, UpdateNotice: s.updateNotice(ctx)}, nil
 		}
 	}
 	tasks, timedOut, err := s.engine.Wait(ctx, ids, mode, in.Timeout)
 	if err != nil {
 		return failErr[waitTasksOut](err)
 	}
-	out := waitTasksOut{Tasks: make([]taskSummary, 0, len(tasks)), TimedOut: timedOut}
+	out := waitTasksOut{Tasks: make([]taskSummary, 0, len(tasks)), TimedOut: timedOut, UpdateNotice: s.updateNotice(ctx)}
+	resumable := false
 	for _, t := range tasks {
 		out.Tasks = append(out.Tasks, newSummary(t))
+		resumable = resumable || t.State.Resumable()
 		if t.State.Final() {
 			s.markReported(t.ID)
 		} else {
 			out.Pending++
 		}
 	}
-	if out.Pending > 0 {
+	switch {
+	case out.Pending > 0:
 		out.NextStep = pendingNextStep
+	case resumable:
+		out.NextStep = resumableNextStep
 	}
 	return nil, out, nil
 }

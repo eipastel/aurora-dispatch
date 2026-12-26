@@ -8,25 +8,35 @@ import "strings"
 const (
 	statusDone       = "AURORA-STATUS: DONE"
 	statusIncomplete = "AURORA-STATUS: INCOMPLETE"
+	statusBlocked    = "AURORA-STATUS: BLOCKED"
 )
 
-// splitStatus removes the status line from a final message. It reports
-// whether the worker declared the task incomplete and why. A message without
-// a marker counts as done, so harnesses and older workers keep working.
-func splitStatus(summary string) (clean string, incomplete bool, reason string) {
+// verdict is what the worker said about its own work.
+type verdict int
+
+// The verdicts. A message without a marker counts as done, so harnesses and
+// older workers keep working.
+const (
+	verdictDone verdict = iota
+	// verdictIncomplete means useful work was delivered, but not all of it.
+	verdictIncomplete
+	// verdictBlocked means nothing useful was delivered.
+	verdictBlocked
+)
+
+// splitStatus removes the status line from a final message and returns the
+// worker's verdict with its reason.
+func splitStatus(summary string) (clean string, v verdict, reason string) {
 	lines := strings.Split(strings.TrimRight(summary, " \n\r\t"), "\n")
-	for i := len(lines) - 1; i >= 0; i-- {
-		line := strings.TrimSpace(lines[i])
-		switch {
-		case line == "":
-			continue
-		case strings.EqualFold(line, statusDone):
-			return strings.TrimSpace(strings.Join(lines[:i], "\n")), false, ""
-		case strings.HasPrefix(strings.ToUpper(line), statusIncomplete):
-			reason = strings.TrimSpace(strings.TrimLeft(line[len(statusIncomplete):], " :-—"))
-			return strings.TrimSpace(strings.Join(lines[:i], "\n")), true, reason
-		}
-		break
+	last := strings.TrimSpace(lines[len(lines)-1])
+	clean = strings.TrimSpace(strings.Join(lines[:len(lines)-1], "\n"))
+	if strings.EqualFold(last, statusDone) {
+		return clean, verdictDone, ""
 	}
-	return summary, false, ""
+	for marker, v := range map[string]verdict{statusIncomplete: verdictIncomplete, statusBlocked: verdictBlocked} {
+		if strings.HasPrefix(strings.ToUpper(last), marker) {
+			return clean, v, strings.TrimSpace(strings.TrimLeft(last[len(marker):], " :-—"))
+		}
+	}
+	return summary, verdictDone, ""
 }

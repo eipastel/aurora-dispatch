@@ -15,13 +15,12 @@ import (
 )
 
 // harness is one task's hold on the per-run opencode configuration installed
-// inside a workspace. The agent system prompt replaces the harness defaults.
+// inside a workspace. It adds the worker rules to opencode's own prompt.
 //
-// Verified against opencode v2.6.4 (docs/adr/0002-opencode-integration.md):
-// only a direct opencode.json in the working directory applies a custom
-// agent's system prompt; .opencode configs and the OPENCODE_CONFIG* env
-// variables register the agent but drop its system prompt. The configuration
-// therefore lives at the workspace root while a task runs.
+// Verified against opencode v2.6.4: an agent without a "system" field keeps the
+// default prompt, and the files under "instructions" are added to it, also from
+// outside the workspace (ADR-0030). The configuration lives at the workspace
+// root because opencode ignores parts of it elsewhere (ADR-0002).
 //
 // Tasks may run in parallel in the same workspace, so the installation is
 // shared and reference counted: the first task installs it and remembers the
@@ -73,7 +72,7 @@ func newHarness(r *Runner, spec core.RunnerSpec) (*harness, error) {
 		in.refs++
 		return &harness{installs: w, workspace: key}, nil
 	}
-	content, err := r.configJSON()
+	content, err := r.configJSON(spec)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +87,7 @@ func newHarness(r *Runner, spec core.RunnerSpec) (*harness, error) {
 
 // newDurableHarness installs the configuration through the on-disk backup.
 func newDurableHarness(r *Runner, spec core.RunnerSpec) (*harness, error) {
-	content, err := r.configJSON()
+	content, err := r.configJSON(spec)
 	if err != nil {
 		return nil, err
 	}
@@ -186,13 +185,18 @@ const (
 )
 
 // configJSON renders the per-run opencode configuration.
-func (r *Runner) configJSON() ([]byte, error) {
+func (r *Runner) configJSON(spec core.RunnerSpec) ([]byte, error) {
+	rules, err := r.rulesFile(spec)
+	if err != nil {
+		return nil, err
+	}
 	cfg := map[string]any{
 		"$schema":       "https://opencode.ai/config.json",
 		"default_agent": r.agent,
 		"update":        "disable",
 		"share":         "disabled",
 		"snapshots":     false,
+		"instructions":  []string{filepath.ToSlash(rules)},
 		// Long tool outputs are resent on every step; cap them hard.
 		"tool_output": map[string]any{"max_lines": toolOutputMaxLines, "max_bytes": toolOutputMaxBytes},
 		"agents": map[string]any{
@@ -200,7 +204,6 @@ func (r *Runner) configJSON() ([]byte, error) {
 				"description": "aurora-dispatch delegated task executor",
 				"mode":        "primary",
 				"steps":       r.maxSteps,
-				"system":      SystemPrompt,
 			},
 		},
 	}

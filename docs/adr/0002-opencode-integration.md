@@ -1,6 +1,6 @@
 # ADR-0002: Driving opencode non-interactively with our own instructions
 
-Date: 2026-12-19. Status: accepted. Verified against **opencode v2.6.4** on
+Date: 2026-12-19. Status: accepted; the instructions are now added to the harness's prompt instead of replacing it ([ADR-0030](0030-worker-rules-on-top-of-the-harness-prompt.md)). Verified against **opencode v2.6.4** on
 Windows (`opencode --version`), not against documentation alone.
 
 ## Context

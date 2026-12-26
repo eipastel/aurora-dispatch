@@ -7,6 +7,27 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+This version changes how workers behave and adds a task state. After updating, open new agent sessions once their running tasks are finished: a session that still runs an older server does not know the state `partial` and keeps waiting for such a task.
+
+### Added
+
+- `submit_task` takes `role` (`coder`, `reviewer`, `tester`, `writer`), a working method for the worker. Without it the role follows from `output`.
+- `submit_task` takes `testing` (`none`, `build`, `focused`, `full`), so writing code does not have to wait for test suites. Checks always come after everything is written.
+- `files_changed` also lists what changed through shell commands and commits, in workspaces that are git repositories. `source: "git"` marks those entries, because another session in the same workspace may have made them.
+- `wait_tasks` returns `update_notice` too, so a long session that submits nothing new still learns that its server is outdated.
+
+### Changed
+
+- Workers keep the system prompt of their harness (opencode or Claude Code), and aurora-dispatch's rules are added to it. Before, our prompt replaced it.
+- A task whose worker delivered useful work but reports something missing is `partial`, with the reason in `missing`, and `resume_task` continues it. Before, it was `failed`. A worker that could deliver nothing still fails the task.
+- Workers read the project's `AGENTS.md`, or `CLAUDE.md`, by themselves, never run `git stash` or similar commands, and commit or push only when asked. Instructions no longer need to repeat it; ask for a commit when you want one.
+- One worker run may take 4 hours by default instead of one, and the worker is told its limit. `opencode.task_timeout_seconds` and `time_limit_seconds` still set it.
+- A task without `difficulty_hint` counts as `medium` at least. Before, a short text in any language could send a large task to the weakest model.
+
+### Fixed
+
+- Workers were told to create no file at all when a task listed no `deliverables`. They now create the files the task needs, and still no reports or notes.
+
 ## [0.1.8] - 2026-12-22
 
 After updating, open new agent sessions before you add a manual model: a session that was already open ignores `manual`, can still route tasks to that model, and may drop the setting when it saves the configuration.

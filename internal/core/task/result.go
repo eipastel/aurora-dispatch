@@ -5,8 +5,8 @@ package task
 type ResultBundle struct {
 	// Summary says what was done and what to know.
 	Summary string
-	// FilesChanged lists the files the worker reported changing, derived
-	// from the harness tool events. Best effort: see docs/mcp-tools.md.
+	// FilesChanged lists the files that changed: what the harness tool events
+	// say plus what git found. Best effort: see docs/mcp-tools.md.
 	FilesChanged []FileChange
 	// Diff collects the per-file diffs the harness exposed, best effort.
 	Diff string
@@ -18,13 +18,20 @@ type ResultBundle struct {
 	Handoffs []HandoffRecord
 }
 
-// FileChange describes one changed file as reported by the harness.
+// FileChange describes one changed file.
 type FileChange struct {
 	// Path is relative to the workspace, slash-separated.
 	Path string
 	// Change is "added", "modified" or "deleted".
 	Change string
+	// Source is SourceGit when only git noticed the change, and empty when the
+	// worker's own tool events reported it.
+	Source string
 }
+
+// SourceGit marks a change found by comparing the workspace before and after
+// the run. Somebody else working there at the same time may have made it.
+const SourceGit = "git"
 
 // The change kinds reported in FileChange.
 const (

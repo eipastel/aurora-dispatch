@@ -16,6 +16,9 @@ const (
 	StatePausedByLimit State = "paused_by_limit"
 	// StateCompleted means the task finished successfully.
 	StateCompleted State = "completed"
+	// StatePartial means the worker delivered useful work and said what is
+	// missing. It can be resumed to do the rest.
+	StatePartial State = "partial"
 	// StateFailed means the task ended in error.
 	StateFailed State = "failed"
 	// StateCancelled means the task was stopped by the supervisor.
@@ -29,16 +32,21 @@ const (
 // transitions lists the legal moves of the lifecycle.
 var transitions = map[State][]State{
 	StateQueued:        {StateRunning, StateFailed, StateCancelled, StateInterrupted},
-	StateRunning:       {StatePausedByLimit, StateCompleted, StateFailed, StateCancelled, StateInterrupted},
+	StateRunning:       {StatePausedByLimit, StateCompleted, StatePartial, StateFailed, StateCancelled, StateInterrupted},
 	StatePausedByLimit: {StateRunning, StateFailed, StateCancelled, StateInterrupted},
 	StateInterrupted:   {StateQueued},
+	StatePartial:       {StateQueued},
 }
 
-// Final reports whether the work on the task ended. Only an interrupted task
-// can start again, when somebody resumes it.
+// Final reports whether the work on the task ended. Only a Resumable task can
+// start again.
 func (s State) Final() bool {
-	return s == StateCompleted || s == StateFailed || s == StateCancelled || s == StateInterrupted
+	return s == StateCompleted || s == StateFailed || s == StateCancelled || s.Resumable()
 }
+
+// Resumable reports whether nobody works on the task but somebody can resume
+// it from its last checkpoint.
+func (s State) Resumable() bool { return s == StateInterrupted || s == StatePartial }
 
 // CanTransition reports whether moving from s to to is legal.
 func (s State) CanTransition(to State) bool {
@@ -57,7 +65,7 @@ func (s State) CanTransition(to State) bool {
 func (s State) Valid() bool {
 	switch s {
 	case StateQueued, StateRunning, StatePausedByLimit,
-		StateCompleted, StateFailed, StateCancelled, StateInterrupted:
+		StateCompleted, StatePartial, StateFailed, StateCancelled, StateInterrupted:
 		return true
 	}
 	return false

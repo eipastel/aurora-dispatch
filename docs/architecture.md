@@ -18,6 +18,7 @@ internal/
     runner/proc, lines/   process trees and output reading for harnesses
     runner/configbackup/  durable backup of files a run replaces
     store/<name>/         task state storage
+    gitchanges/           files changed during a run, from git
     history/              standardized task history writer
     scratch/              runtime directory and cleanup
     credentials/          API key pool
@@ -40,14 +41,15 @@ The dependency rule: `adapters → core`, never the reverse. Ports live in the c
 | MCP adapter | Exposes tools: submit task, get status, get result, cancel, get usage, list models and limits. |
 | Routing | Checks the caller's suggested difficulty, picks a model. A model forced by the caller always wins. |
 | Provider | Connects one AI. Reports models, remaining quota and availability. |
-| Runner | Starts a worker with our instructions, confined to the workspace. |
+| Runner | Starts a worker with our rules on top of the harness's own prompt, confined to the workspace. |
+| Change tracker | Lists what changed in the workspace during a run, also through shell commands. |
 | Store | Persists task state, checkpoints, results and the usage ledger. |
 | History | Writes the standardized task history outside any workspace. |
 | Scratch | Owns all runtime files outside the workspace and removes them when the task ends. |
 
 ## Task lifecycle
 
-`queued → running → (paused_by_limit → running)* → completed | failed | cancelled | interrupted (→ queued)`
+`queued → running → (paused_by_limit → running)* → completed | partial (→ queued) | failed | cancelled | interrupted (→ queued)`
 
 A call to submit returns a task id immediately. The caller polls status or waits for results, so many tasks run in parallel without blocking.
 
@@ -64,7 +66,7 @@ There is no cap on workers. Provider quotas are the only limit, unless a model s
 
 ## Clean runs
 
-Runtime state lives in `~/.aurora-dispatch/runs/<task-id>` and is deleted when the task ends, on success, failure and cancellation. The workspace only receives the deliverables the task asked for: the worker instructions forbid summary, report or note files ([ADR-0008](adr/0008-no-report-files.md)). aurora-dispatch never reverts or otherwise touches the workspace after a task ends, because other sessions may be working in it ([ADR-0011](adr/0011-remove-guard-revert.md)). Run directories leaked by a process that died mid-task are removed by another server's maintenance pass, which also fails their tasks ([ADR-0020](adr/0020-shared-state-between-server-processes.md)). The opencode harness replaces `opencode.json` while a task runs; the original is backed up outside the workspace and restored even after a killed process ([ADR-0021](adr/0021-durable-harness-config-backup.md)).
+Runtime state lives in `~/.aurora-dispatch/runs/<task-id>` and is deleted when the task ends, on success, failure and cancellation. The workspace only receives what the task needs: the worker rules forbid summary, report or note files ([ADR-0008](adr/0008-no-report-files.md)). aurora-dispatch never reverts or otherwise touches the workspace after a task ends, because other sessions may be working in it ([ADR-0011](adr/0011-remove-guard-revert.md)). Run directories leaked by a process that died mid-task are removed by another server's maintenance pass, which also fails their tasks ([ADR-0020](adr/0020-shared-state-between-server-processes.md)). The opencode harness replaces `opencode.json` while a task runs; the original is backed up outside the workspace and restored even after a killed process ([ADR-0021](adr/0021-durable-harness-config-backup.md)).
 
 ## Local storage
 
@@ -78,7 +80,7 @@ The state directory (default `~/.aurora-dispatch/`) holds the operator configura
 
 Settled and recorded as ADRs in [`docs/adr/`](adr/):
 
-- Isolation: workers act directly on the workspace; protected paths and change tracking are best effort, communicated through the worker's instructions and its harness events ([ADR-0011](adr/0011-remove-guard-revert.md), superseding [ADR-0004](adr/0004-workspace-snapshot-and-revert-policy.md)).
+- Isolation: workers act directly on the workspace; protected paths and change tracking are best effort, communicated through the worker's instructions, its harness events and git ([ADR-0032](adr/0032-changes-from-git.md), [ADR-0011](adr/0011-remove-guard-revert.md), superseding [ADR-0004](adr/0004-workspace-snapshot-and-revert-policy.md)).
 - State storage: SQLite with a pure-Go driver, schema-versioned under `~/.aurora-dispatch/state/` ([ADR-0001](adr/0001-roadmap-defaults.md), [ADR-0010](adr/0010-storage-layout.md)).
 - MCP transport: stdio first, over the official Go SDK ([ADR-0001](adr/0001-roadmap-defaults.md)).
 - Harness integration, checkpoints and limit detection: [ADR-0002](adr/0002-opencode-integration.md), [ADR-0003](adr/0003-checkpoints-and-limit-detection.md).

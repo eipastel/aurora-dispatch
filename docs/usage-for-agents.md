@@ -22,12 +22,23 @@ How to word the instructions:
 - Set `difficulty_hint` (`trivial`, `easy`, `medium`, `hard`, `critical`). It
   decides which model runs the task, and you know the task better than the
   server does.
-- Set `time_limit_seconds` when the task may take more than an hour, or split
-  the task.
-- List `deliverables` — the files that are the real product of the task.
-  Deliverables are never a report of what was done: never ask for a summary,
-  report, log or notes file. `get_result` already returns the summary, the
-  changed files and, on request, a diff.
+- Set `role`: `coder`, `reviewer`, `tester` or `writer`. It gives the worker its
+  working method.
+- Set `testing`: `none`, `build`, `focused` (default) or `full`. Writing code
+  must not wait for tests: when several workers write code at once, use `none`
+  or `build`, and run the tests once when all of them are done, yourself or
+  with one `tester` task.
+- Do not repeat what every worker is already told: read and follow the
+  project's `AGENTS.md` or `CLAUDE.md`, ask no questions, write no report
+  files, leave the work of others alone (no `git stash`), commit or push only
+  when asked. Rules for every task of a project belong in its `AGENTS.md`.
+  Ask for a commit in the instructions when you want one.
+- Write the task in the instructions instead of pointing to a file with it.
+- One run may take 4 hours by default; set `time_limit_seconds` for more or
+  less.
+- List `deliverables` only when a file must exist at an exact path. They are
+  never a report of what was done: `get_result` already returns the summary,
+  the changed files and, on request, a diff.
 - If another session is working in the same workspace, list its files under
   `protected_paths` so the worker leaves them alone. Several tasks may work
   in the same workspace at the same time; give each task its own instructions
@@ -46,14 +57,18 @@ How to run it:
    this rule to every agent on connection.
 3. `get_task` shows progress (from the worker's checkpoint) while running.
 4. `get_result` on a finished task returns the result bundle: summary,
-   `files_changed` (best effort, from the worker's tool events), usage
+   `files_changed` (`source: "git"` marks what only git noticed, which another
+   session in the same workspace may have made), usage
    (tokens, steps, cost) and the handoff history. Read the files you need in
    the workspace; `include: ["diff"]` or `["documents"]` returns their
    contents too, at the cost of your context.
 5. `cancel_task` stops a task you no longer want. A paused task
    (`paused_by_limit`) resumes automatically when quota returns, or with
    `resume_task` on the model of your choice.
-6. Closing the session interrupts its running tasks, and so does reaching
+6. A `partial` task delivered useful work and says in `missing` what is left.
+   Check the work, then accept it, finish it yourself, or call `resume_task`
+   to have a worker do only the rest. Do not submit it again from the start.
+7. Closing the session interrupts its running tasks, and so does reaching
    the time limit. They keep their
    progress: `list_tasks` with `state: interrupted` finds them, and
    `resume_task` continues one from its last checkpoint, from any session.

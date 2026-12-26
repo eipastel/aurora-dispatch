@@ -59,9 +59,10 @@ func TestHandoffEndToEndOverMCP(t *testing.T) {
 	}
 
 	submitted := callTool(t, ctx, session, "submit_task", map[string]any{
-		"instructions": "write the output file in two halves",
-		"workspace":    ws,
-		"deliverables": []string{"out.txt"},
+		"instructions":    "write the output file in two halves",
+		"difficulty_hint": "easy",
+		"workspace":       ws,
+		"deliverables":    []string{"out.txt"},
 	})
 	id, _ := submitted["task_id"].(string)
 

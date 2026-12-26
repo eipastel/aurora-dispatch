@@ -223,9 +223,8 @@ func TestKeyRotationRetriesTheSameModel(t *testing.T) {
 	}
 }
 
-// A worker that declares itself incomplete is a failed task with the reason,
-// never a success.
-func TestIncompleteStatusFailsTheTask(t *testing.T) {
+// A worker that delivered only a part is neither a success nor a failure.
+func TestIncompleteStatusMakesTheTaskPartial(t *testing.T) {
 	e, _, _ := newEngine(t, runnerfake.Script{
 		Outcome: core.Outcome{
 			Status: core.OutcomeCompleted, Summary: "did a part\nAURORA-STATUS: INCOMPLETE - tests still fail",
@@ -233,14 +232,14 @@ func TestIncompleteStatusFailsTheTask(t *testing.T) {
 		},
 	})
 	final := waitDone(t, e, submit(t, e, nil).ID)
-	if final.State != task.StateFailed || !strings.Contains(final.Error, "tests still fail") {
+	if final.State != task.StatePartial || final.Error != "tests still fail" {
 		t.Fatalf("state = %s, error = %q", final.State, final.Error)
 	}
 	bundle, err := e.Result(context.Background(), final.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(bundle.Summary, "did a part") || len(bundle.Documents) != 1 {
+	if !strings.Contains(bundle.Summary, "did a part") || !strings.Contains(bundle.Summary, "Missing: tests still fail.") || len(bundle.Documents) != 1 {
 		t.Errorf("the worker's work is missing from the result: %+v", bundle)
 	}
 }

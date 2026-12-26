@@ -30,7 +30,8 @@ const (
 const maxContentBytes = 50_000
 
 // resultOut mirrors the result bundle of the contract. files_changed and
-// diff are best effort: they are derived from the harness tool events.
+// diff are best effort: they come from the harness tool events, and the files
+// also from git.
 type resultOut struct {
 	Summary      string          `json:"summary"`
 	FilesChanged []fileChangeOut `json:"files_changed"`
@@ -47,6 +48,7 @@ type resultOut struct {
 type fileChangeOut struct {
 	Path   string `json:"path"`
 	Change string `json:"change"`
+	Source string `json:"source,omitempty"`
 }
 
 // documentOut is one generated document.
@@ -89,7 +91,7 @@ func newResultOut(bundle task.ResultBundle, include []string) resultOut {
 		Handoffs:     make([]handoffOut, 0, len(bundle.Handoffs)),
 	}
 	for _, f := range bundle.FilesChanged {
-		out.FilesChanged = append(out.FilesChanged, fileChangeOut{Path: f.Path, Change: f.Change})
+		out.FilesChanged = append(out.FilesChanged, fileChangeOut{Path: f.Path, Change: f.Change, Source: f.Source})
 	}
 	if slices.Contains(include, includeDiff) {
 		out.Diff = cut(bundle.Diff, maxContentBytes)
@@ -154,7 +156,8 @@ type resumeTaskIn struct {
 	AllowModelSwitch *bool  `json:"allow_model_switch,omitempty" jsonschema:"Optional new value for the handoff permission."`
 }
 
-// resumeTask continues an interrupted task or one paused by a model limit.
+// resumeTask continues an interrupted or partial task, or one paused by a model
+// limit.
 func (s *Server) resumeTask(ctx context.Context, _ *mcp.CallToolRequest, in resumeTaskIn) (*mcp.CallToolResult, taskSummary, error) {
 	t, err := s.engine.Resume(ctx, in.TaskID, in.Model, in.AllowModelSwitch)
 	if err != nil {

@@ -1,6 +1,6 @@
 # ADR-0005: Difficulty estimation heuristic
 
-Date: 2026-12-19. Status: accepted, amended by [ADR-0022](0022-shared-model-limits-and-remote-cancel.md): the supervisor's hint is the estimate, listed steps count, and models that mostly failed lately come last.
+Date: 2026-12-19. Status: accepted, amended by [ADR-0022](0022-shared-model-limits-and-remote-cancel.md): the supervisor's hint is the estimate, listed steps count, and models that mostly failed lately come last. Since 2026-12-26 an estimate without a hint is `medium` at least: the keywords are English, and 63 recorded tasks counted as `trivial` because their short text only pointed at a file with a large task.
 
 ## Context
 

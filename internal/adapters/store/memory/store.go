@@ -262,7 +262,7 @@ func (s *Store) PurgeExpired(ctx context.Context, now time.Time) error {
 	for id := range s.checkpoints {
 		state := s.tasks[id].State
 		_, kept := s.results[id]
-		if state.Final() && (state != task.StateInterrupted || !kept) {
+		if state.Final() && (!state.Resumable() || !kept) {
 			delete(s.checkpoints, id)
 		}
 	}

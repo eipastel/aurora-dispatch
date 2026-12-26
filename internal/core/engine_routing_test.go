@@ -49,6 +49,7 @@ func TestHardTaskGoesToStrongModel(t *testing.T) {
 	tk := submit(t, e, func(r *task.Request) {
 		r.Instructions = "Design and implement a distributed database migration with authentication, encryption and performance optimization. First refactor the parser, then rewrite the protocol layer. Also add tests to prove there is no race or leak, and audit the security of the transaction algorithm. After that optimize the schema and verify the concurrent behavior. Finally document the architecture, the migration plan and the operational runbook for the on-call engineers."
 		r.Outputs = []string{"code", "docs", "analysis", "review"}
+		r.DifficultyHint = ""
 	})
 	waitDone(t, e, tk.ID)
 	calls := runner.Calls()

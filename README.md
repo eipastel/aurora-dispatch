@@ -28,7 +28,7 @@ aurora-dispatch is a ports-and-adapters Go binary. The core (`internal/core`) ho
 | Adapter | Role |
 |---|---|
 | `adapters/mcp` | The MCP server: `submit_task`, `get_task`, `list_tasks`, `wait_tasks`, `get_result`, `cancel_task`, `resume_task`, `list_models`, `get_usage`, and the setup tools (`setup_status`, `discover_models`, `add_model`, `remove_model`, `set_credentials`, `remove_credentials`, `set_account_cap`, `remove_account_cap`, `set_plan`, `remove_plan`). |
-| `adapters/runner/opencode` | Runs each task in an [opencode](https://opencode.ai) harness with aurora-dispatch's own instructions. |
+| `adapters/runner/opencode` | Runs each task in an [opencode](https://opencode.ai) harness, with the worker rules on top of its own prompt. |
 | `adapters/runner/claudecode` | Runs tasks of Claude subscription accounts with the Claude Code CLI. |
 | `adapters/runner/fake` | A scripted fake worker for tests and demos without a model. |
 | `adapters/provider/static` | Reports the configured models (for endpoints without quota APIs). |
@@ -36,6 +36,7 @@ aurora-dispatch is a ports-and-adapters Go binary. The core (`internal/core`) ho
 | `adapters/store/sqlite` | Persistent task state (default, pure Go, no CGO). |
 | `adapters/store/memory` | In-memory state for tests. |
 | `adapters/scratch` | Run directories under `~/.aurora-dispatch/runs`, removed when tasks end. |
+| `adapters/gitchanges` | Lists the files that changed while a task ran, from git. |
 | `adapters/history` | The task history files. |
 | `adapters/installer` | Registers the server with Claude Code, Codex, opencode and Cursor. |
 | `adapters/credentials` | Rotates the API keys of a provider across runs. |
@@ -155,7 +156,7 @@ aurora-dispatch history --last 20                      # the finished tasks
 
 - `models` is the router's catalog in preference order: the first model whose difficulty range covers the estimate wins. `max_concurrent` optionally bounds how many tasks run at once on that model (0 = unlimited); the bound is per model, not shared by the provider's other models, and it counts the tasks of every open session. `manual` (default false) keeps a model out of automatic routing: it runs only the tasks that force it with `model`. A model that failed most of its recent tasks of the same difficulty is used only when no other covers it.
 - `runner: "fake"` replaces the harness with a scripted fake; `fake.steps` scripts it (see [examples/](examples/README.md)).
-- `opencode.max_steps` (default 150) and `opencode.task_timeout_seconds` (default 3600) cap one worker run so a runaway task cannot burn quota. The timeout also covers workers of `claude` accounts, a task can set its own with `time_limit_seconds`, and a task stopped by it can be resumed. `opencode.stall_timeout_seconds` (default 1200, 0 disables) stops a worker that prints nothing for that long, `claude` accounts included, and another model takes over; a command is only reported when it ends, so keep it above your longest build. Worker tool output is also truncated (400 lines or 20 KB) and the worker is told to read narrowly, because every token in the context is paid again on each step.
+- `opencode.max_steps` (default 150) and `opencode.task_timeout_seconds` (default 14400) cap one worker run so a runaway task cannot burn quota. The timeout also covers workers of `claude` accounts, a task can set its own with `time_limit_seconds`, and a task stopped by it can be resumed. `opencode.stall_timeout_seconds` (default 1200, 0 disables) stops a worker that prints nothing for that long, `claude` accounts included, and another model takes over; a command is only reported when it ends, so keep it above your longest build. Worker tool output is also truncated (400 lines or 20 KB) and the worker is told to read narrowly, because every token in the context is paid again on each step.
 - Logins (`opencode auth login`, Claude Code, Codex) stay in each CLI's own store, which aurora-dispatch never opens. API keys you list under `credentials` are read into memory and passed to the worker through its environment; they are never written to the configuration or the logs.
 - **Several keys per provider.** `credentials` lists where the keys come from (never the keys themselves); each worker run gets the least recently used key and a rate-limited key rests before it returns:
 
