@@ -14,6 +14,7 @@ import (
 	"github.com/eipastel/aurora-dispatch/internal/adapters/history"
 	"github.com/eipastel/aurora-dispatch/internal/adapters/installed"
 	auroramcp "github.com/eipastel/aurora-dispatch/internal/adapters/mcp"
+	"github.com/eipastel/aurora-dispatch/internal/adapters/projectguide"
 	"github.com/eipastel/aurora-dispatch/internal/adapters/provider/static"
 	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/claudecode"
 	"github.com/eipastel/aurora-dispatch/internal/adapters/runner/fake"
@@ -104,7 +105,8 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 	engine := core.NewEngine(coreConfig(cfg), store, scratch.New(layout.RunsDir()), runner,
 		[]core.Provider{provider}, logger, core.WithHistory(historyRecorder(layout)),
 		// The opencode runner swaps these two while a task runs.
-		core.WithChangeTracker(gitchanges.New("opencode.json", ".opencode/opencode.json")))
+		core.WithChangeTracker(gitchanges.New("opencode.json", ".opencode/opencode.json")),
+		core.WithProjectReader(projectguide.New()))
 	l.plans.Bind(engine, func(name string) (float64, float64, bool) {
 		reading, known, _ := l.guard.State(name)
 		return reading.SessionPercent, reading.WeeklyPercent, known
@@ -128,7 +130,7 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 }
 
 // run serves MCP on the transport until it closes or ctx ends, then stops
-// maintenance, the background usage reads, the engine and the store, in that
+// the updates, maintenance, the background usage reads, the engine and the store, in that
 // order.
 func (a *app) run(ctx context.Context, transport mcp.Transport) error {
 	opts := []auroramcp.Option{
@@ -141,7 +143,9 @@ func (a *app) run(ctx context.Context, transport mcp.Transport) error {
 	}
 	server := auroramcp.New(a.engine, a.logger, opts...)
 	stopMaintenance := startMaintenance(ctx, maintenanceInterval, a.logger, a.maintenanceSteps()...)
+	stopUpdates := a.startUpdates(ctx)
 	err := server.Run(ctx, transport)
+	stopUpdates()
 	stopMaintenance()
 	a.guard.Close()
 	// Give running tasks a moment to finish their cleanup before exiting:

@@ -24,7 +24,7 @@ func TestBuildPromptSections(t *testing.T) {
 		{"deliverables", task.Task{Deliverables: []string{"a.txt"}}, []string{"a.txt"}, nil},
 	}
 	for _, tt := range tests {
-		prompt := BuildPrompt(tt.task, "", "/runs/t/checkpoint.json", 2*time.Hour)
+		prompt := BuildPrompt(tt.task, ProjectGuide{}, "", "/runs/t/checkpoint.json", 2*time.Hour)
 		for _, want := range tt.want {
 			if !strings.Contains(prompt, want) {
 				t.Errorf("%s: %q is missing", tt.name, want)

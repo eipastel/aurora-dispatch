@@ -75,7 +75,7 @@ func (e *Engine) attempt(ctx context.Context, t task.Task, model, runDir, brief 
 		Workspace:      t.Workspace,
 		RunDir:         runDir,
 		CheckpointPath: checkpointPath,
-		Prompt:         BuildPrompt(t, brief, checkpointPath, limit),
+		Prompt:         BuildPrompt(t, e.projectGuide(ctx, t), brief, checkpointPath, limit),
 		Deliverables:   t.Deliverables,
 		TimeLimit:      limit,
 	}

@@ -22,6 +22,8 @@ internal/
     history/              standardized task history writer
     scratch/              runtime directory and cleanup
     credentials/          API key pool
+    projectguide/         a project's instructions, documents and skills
+    selfupdate/           installs newer releases
     installed/            notices that the server's binary was updated
     usagecap/             subscription usage and hard caps
   setup/                  configuration changes while the server runs
@@ -43,6 +45,8 @@ The dependency rule: `adapters → core`, never the reverse. Ports live in the c
 | Provider | Connects one AI. Reports models, remaining quota and availability. |
 | Runner | Starts a worker with our rules on top of the harness's own prompt, confined to the workspace. |
 | Change tracker | Lists what changed in the workspace during a run, also through shell commands. |
+| Project reader | Lists what the project documents (instructions, documents, skills) for the worker's prompt. |
+| Updater | Replaces the server's binary with a newer release. |
 | Store | Persists task state, checkpoints, results and the usage ledger. |
 | History | Writes the standardized task history outside any workspace. |
 | Scratch | Owns all runtime files outside the workspace and removes them when the task ends. |
@@ -76,11 +80,16 @@ The state directory (default `~/.aurora-dispatch/`) holds the operator configura
 
 `aurora-dispatch install`, `uninstall` and `doctor` register the MCP server with the AI agents on the machine. The core defines only the `Installer` port; each agent has an adapter in `internal/adapters/installer/<agent>`, composed in `cmd/aurora-dispatch`. They run only on those explicit commands, never during normal operation ([ADR-0023](adr/0023-agent-installer.md)).
 
+## Updates
+
+A running server installs newer releases over its own binary, checked and at most every 6 hours; new sessions use them ([ADR-0034](adr/0034-automatic-updates.md)).
+
 ## Open decisions
 
 Settled and recorded as ADRs in [`docs/adr/`](adr/):
 
 - Isolation: workers act directly on the workspace; protected paths and change tracking are best effort, communicated through the worker's instructions, its harness events and git ([ADR-0032](adr/0032-changes-from-git.md), [ADR-0011](adr/0011-remove-guard-revert.md), superseding [ADR-0004](adr/0004-workspace-snapshot-and-revert-policy.md)).
+- Worker rules, specialists and the project's guide: [ADR-0030](adr/0030-worker-rules-on-top-of-the-harness-prompt.md), [ADR-0033](adr/0033-native-specialists.md).
 - State storage: SQLite with a pure-Go driver, schema-versioned under `~/.aurora-dispatch/state/` ([ADR-0001](adr/0001-roadmap-defaults.md), [ADR-0010](adr/0010-storage-layout.md)).
 - MCP transport: stdio first, over the official Go SDK ([ADR-0001](adr/0001-roadmap-defaults.md)).
 - Harness integration, checkpoints and limit detection: [ADR-0002](adr/0002-opencode-integration.md), [ADR-0003](adr/0003-checkpoints-and-limit-detection.md).

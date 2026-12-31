@@ -9,10 +9,10 @@ import (
 )
 
 // BuildPrompt renders the full worker prompt for one execution: the task
-// instructions, the output expectations, the role, how much to test and the
-// time limit, optionally preceded by a handoff brief. The rules every task
-// shares are in WorkerInstructions.
-func BuildPrompt(t task.Task, brief, checkpointPath string, limit time.Duration) string {
+// instructions, the output expectations, what the project documents, the role,
+// how much to test and the time limit, optionally preceded by a handoff brief.
+// The rules every task shares are in WorkerInstructions.
+func BuildPrompt(t task.Task, guide ProjectGuide, brief, checkpointPath string, limit time.Duration) string {
 	var b strings.Builder
 	if brief != "" {
 		b.WriteString(brief)
@@ -40,6 +40,9 @@ func BuildPrompt(t task.Task, brief, checkpointPath string, limit time.Duration)
 	if len(t.ProtectedPaths) > 0 {
 		fmt.Fprintf(&b, "- These paths are PROTECTED. Do not modify, move or delete them (reading them is fine): %s.\n",
 			strings.Join(t.ProtectedPaths, ", "))
+	}
+	if section := guide.section(); section != "" {
+		b.WriteString("\n" + section)
 	}
 	if section, ok := roleSections[t.EffectiveRole()]; ok {
 		b.WriteString("\n" + section + "\n")

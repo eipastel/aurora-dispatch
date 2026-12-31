@@ -7,6 +7,18 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Added
+
+- aurora-dispatch updates itself: a running server installs new releases, checked against their checksum, at most every 6 hours. Open sessions keep their version and are told to open a new one. `"auto_update": false` in the configuration turns it off. This works from this version on, so install it by hand once.
+- `aurora-dispatch update` installs the latest release at once.
+- Workers see what the project documents: its instruction files, also inside folders and above the workspace, its documents and its skills. Before, workers on Claude accounts could not use the project's skills.
+
+### Changed
+
+- The roles `coder`, `reviewer`, `tester` and `writer` are specialists: each one studies the project, reuses what exists, does its kind of work with a method and checks the result before it finishes.
+- Workers are told how to deal with problems: find the cause, change approach after two failures, do everything that does not need what is missing, and never hide a problem.
+- `submit_task` refuses a `tester` with `testing: none`, which could not run any test. Use `focused` or `full`.
+
 ## [0.1.9] - 2026-12-26
 
 This version changes how workers behave and adds a task state. After updating, open new agent sessions once their running tasks are finished: a session that still runs an older server does not know the state `partial` and keeps waiting for such a task.

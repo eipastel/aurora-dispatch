@@ -30,6 +30,7 @@ func TestAnOutdatedSessionSaysSo(t *testing.T) {
 	configPath := writeConfig(t, t.TempDir(), `{
 		"store": "memory",
 		"runner": "fake",
+		"auto_update": false,
 		"models": [{"id": "cheap/a", "min": "trivial", "max": "critical"}]
 	}`)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)

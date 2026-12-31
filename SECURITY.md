@@ -32,6 +32,10 @@ While a task runs, the workspace's `opencode.json` is replaced and the
 original, which may itself hold secrets, is copied to the state directory
 (owner-only where the system supports it) until it is restored.
 
+A running server replaces its own binary with newer releases of this
+repository, after checking the published checksum. Set `"auto_update": false`
+to update only by hand (`aurora-dispatch update`).
+
 Runtime state lives under `~/.aurora-dispatch` and is removed when tasks end.
 Result bundles (summaries, diffs, documents) are kept in the local store
 for the retention period (default 24 hours) and never written into

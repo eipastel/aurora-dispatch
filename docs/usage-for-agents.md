@@ -22,18 +22,23 @@ How to word the instructions:
 - Set `difficulty_hint` (`trivial`, `easy`, `medium`, `hard`, `critical`). It
   decides which model runs the task, and you know the task better than the
   server does.
-- Set `role`: `coder`, `reviewer`, `tester` or `writer`. It gives the worker its
-  working method.
+- Set `role`: `coder`, `reviewer`, `tester` or `writer`. Each is a specialist
+  that studies the project, does that kind of work and checks it.
 - Set `testing`: `none`, `build`, `focused` (default) or `full`. Writing code
   must not wait for tests: when several workers write code at once, use `none`
   or `build`, and run the tests once when all of them are done, yourself or
-  with one `tester` task.
+  with one `tester` task. A tester needs `focused` or `full`: with `none` it is
+  refused. The level wins over your text, so do not ask for a check it forbids.
 - Do not repeat what every worker is already told: read and follow the
-  project's `AGENTS.md` or `CLAUDE.md`, ask no questions, write no report
+  project's `AGENTS.md` or `CLAUDE.md`, its documents and skills, reuse what
+  exists, ask no questions, write no report
   files, leave the work of others alone (no `git stash`), commit or push only
   when asked. Rules for every task of a project belong in its `AGENTS.md`.
   Ask for a commit in the instructions when you want one.
 - Write the task in the instructions instead of pointing to a file with it.
+- A worker writes only inside its workspace, so do not ask for files outside it.
+  Prepare what a new worktree needs (dependencies, imported assets) before you
+  submit a task that builds or tests there.
 - One run may take 4 hours by default; set `time_limit_seconds` for more or
   less.
 - List `deliverables` only when a file must exist at an exact path. They are

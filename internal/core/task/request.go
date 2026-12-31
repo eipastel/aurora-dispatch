@@ -67,8 +67,13 @@ func (r Request) Validate() error {
 	if _, err := ParseRole(r.Role); err != nil {
 		return err
 	}
-	if _, err := ParseTesting(r.Testing); err != nil {
+	testing, err := ParseTesting(r.Testing)
+	if err != nil {
 		return err
+	}
+	if Role(r.Role) == RoleTester && testing == TestingNone {
+		return fmt.Errorf("%w: a tester with testing none may run nothing; use testing focused or full, "+
+			"or role coder to only write tests", ErrInvalidArgument)
 	}
 	for _, glob := range r.ProtectedPaths {
 		if strings.TrimSpace(glob) == "" {

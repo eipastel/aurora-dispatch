@@ -19,7 +19,8 @@ Use these terms exactly. Code, docs and tool names must follow them.
 | **Runner** | The adapter that starts and controls a worker (opencode first). |
 | **Harness** | The agent program a runner drives (opencode). Keeps its own prompt; aurora-dispatch's worker rules are added to it. |
 | **Worker rules** | What every worker is told besides the harness's prompt (`core.WorkerInstructions`). |
-| **Role** | The worker's method: `coder`, `reviewer`, `tester` or `writer`. |
+| **Role** | The specialist that does a task: `coder`, `reviewer`, `tester` or `writer`. |
+| **Project guide** | The instruction files, documents and skills of a project, listed in the worker's prompt. |
 | **Testing level** | How much a worker checks its own work: `none`, `build`, `focused` or `full`. |
 | **Partial** | A task whose worker delivered useful work and named what is missing. Can be resumed. |
 | **Checkpoint** | A saved snapshot of task progress: plan, finished steps, files touched, what remains. Written while the worker runs. |

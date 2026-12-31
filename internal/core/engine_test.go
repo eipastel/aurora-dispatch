@@ -250,7 +250,7 @@ func TestFailedTaskKeepsWorkspaceChanges(t *testing.T) {
 // TestPromptGivesTheCheckpointPathWithForwardSlashes keeps a Windows path
 // from losing its backslashes inside a worker's shell command.
 func TestPromptGivesTheCheckpointPathWithForwardSlashes(t *testing.T) {
-	prompt := core.BuildPrompt(task.Task{Instructions: "x"}, "", `C:\Users\me\.aurora-dispatch\runs\t1\checkpoint.json`, time.Hour)
+	prompt := core.BuildPrompt(task.Task{Instructions: "x"}, core.ProjectGuide{}, "", `C:\Users\me\.aurora-dispatch\runs\t1\checkpoint.json`, time.Hour)
 	if !strings.Contains(prompt, "CHECKPOINT FILE: C:/Users/me/.aurora-dispatch/runs/t1/checkpoint.json") {
 		t.Errorf("prompt does not carry a forward-slash checkpoint path:\n%s", prompt)
 	}

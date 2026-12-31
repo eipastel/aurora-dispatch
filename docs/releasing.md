@@ -4,7 +4,7 @@ A release is a git tag. Pushing a tag `vX.Y.Z` runs `.github/workflows/release.y
 
 ## Versioning
 
-[Semantic Versioning](https://semver.org/): every release is a patch (`z`) by default, whatever it contains. **Only the maintainer decides to raise the minor (`y`) or major (`x`) version**: an agent may suggest it but never does it without that decision. A patch that changes how something behaves says so at the top of its changelog section. Config files and the SQLite state stay compatible across updates: new config fields are optional and the database has versioned migrations.
+[Semantic Versioning](https://semver.org/): every release is a patch (`z`) by default, whatever it contains. **Only the maintainer decides to raise the minor (`y`) or major (`x`) version**: an agent may suggest it but never does it without that decision. A patch that changes how something behaves says so at the top of its changelog section. Config files and the SQLite state stay compatible across updates: new config fields are optional and the database has versioned migrations. Installed servers update themselves within hours ([ADR-0034](adr/0034-automatic-updates.md)), often while sessions of the version before are open, so that version must keep working with the new state too.
 
 ## Steps
 
@@ -37,7 +37,7 @@ Do not move a published tag. Fix forward with the next patch version. A release 
 
 ## The install scripts
 
-`install.ps1` and `install.sh` at the repository root always install the latest published release, so they need no change per release. They depend on the archive names `aurora-dispatch_<version>_<os>_<arch>` and on `checksums.txt` from `.goreleaser.yaml`: change those only together. Test a change by installing into a temporary folder with `AURORA_INSTALL_DIR` and `AURORA_SKIP_SETUP=1`.
+`install.ps1` and `install.sh` at the repository root always install the latest published release, so they need no change per release. They, and the updater in `internal/adapters/selfupdate`, depend on the archive names `aurora-dispatch_<version>_<os>_<arch>` and on `checksums.txt` from `.goreleaser.yaml`: change those only together. Test a change by installing into a temporary folder with `AURORA_INSTALL_DIR` and `AURORA_SKIP_SETUP=1`.
 
 ## The install domain
 
