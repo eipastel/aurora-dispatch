@@ -36,8 +36,8 @@ Creates a task and returns immediately. With no models configured the tool fails
 | `instructions` | string | yes | What to do. |
 | `workspace` | string | yes | Absolute path of an existing directory. |
 | `output` | string[] | no | Any of `code`, `docs`, `explanation`, `analysis`, `review`, `research`. Default: let the task decide. |
-| `role` | string | no | The worker's method: `coder`, `reviewer` (changes nothing but declared deliverables), `tester` or `writer`. Default: from `output` (`code`, then `docs`, then `review`), otherwise none. It does not choose the model. |
-| `testing` | string | no | How much the worker checks its work, after everything is written: `none`, `build` (only that it compiles), `focused` (default: the checks the task names, or the quickest that cover the change) or `full`. It wins over the project's instructions, and a check it leaves out does not make the task `partial`. |
+| `role` | string | no | The specialist that does the task: `coder`, `reviewer` (changes nothing but declared deliverables), `tester` or `writer` ([ADR-0033](adr/0033-native-specialists.md)). Default: from `output` (`code`, then `docs`, then `review`), otherwise none. It does not choose the model. |
+| `testing` | string | no | How much the worker checks its work, after everything is written: `none`, `build` (only that it compiles), `focused` (default: the checks the task names, or the quickest that cover the change) or `full`. It wins over the project's instructions, and a check it leaves out does not make the task `partial`. A `tester` with `none` is refused with `invalid_argument`. |
 | `difficulty_hint` | string | no | `trivial`, `easy`, `medium`, `hard`, `critical`. Always set it: it is used as the estimated difficulty, which decides the model. Without it the server guesses from the text, `medium` at least, and `next_step` says so. |
 | `model` | string | no | Forced model, `<provider>/<model>`. The only way to run a `manual` model; force one only when the user asked for it. |
 | `allow_model_switch` | bool | no | Allow a handoff when the model hits its limit. Default `true` unless `model` is set, then `false`. |

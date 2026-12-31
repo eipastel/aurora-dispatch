@@ -24,6 +24,7 @@ type Engine struct {
 	estimator routing.Estimator
 	history   HistoryRecorder
 	tracker   ChangeTracker
+	projects  ProjectReader
 	cat       *catalog
 	logger    *slog.Logger
 	now       func() time.Time

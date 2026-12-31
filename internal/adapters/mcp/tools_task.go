@@ -15,7 +15,7 @@ type submitTaskIn struct {
 	Instructions     string   `json:"instructions" jsonschema:"What to do."`
 	Workspace        string   `json:"workspace" jsonschema:"Absolute path of an existing directory."`
 	Output           []string `json:"output,omitempty" jsonschema:"Any of code, docs, explanation, analysis, review, research."`
-	Role             string   `json:"role,omitempty" jsonschema:"How the worker works: coder, reviewer (changes nothing, reports findings), tester or writer (documentation). Default: taken from output."`
+	Role             string   `json:"role,omitempty" jsonschema:"The specialist that does the task: coder, reviewer (changes nothing, reports findings), tester (needs testing focused or full to run tests) or writer (documentation). Default: taken from output."`
 	Testing          string   `json:"testing,omitempty" jsonschema:"How much the worker checks its work, always after writing everything: none (you check later), build (only that it compiles), focused (the quickest checks that cover the change, the default) or full (every check of the project). Use none or build when several workers write code at once, and run the tests once at the end."`
 	DifficultyHint   string   `json:"difficulty_hint,omitempty" jsonschema:"How hard the task is: trivial, easy, medium, hard or critical. Always set it: you know the task, and it decides which model runs it. Without it the server guesses, medium at least."`
 	Model            string   `json:"model,omitempty" jsonschema:"Forced model, provider/model. Force a manual model only when the user asked for it."`

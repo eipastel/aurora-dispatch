@@ -43,7 +43,9 @@ func (b *Binary) Replacement(ctx context.Context) string {
 		return "" // Uninstalled, or an update is replacing it right now.
 	}
 	if b.seen == nil || info.Size() != b.seen.Size() || !info.ModTime().Equal(b.seen.ModTime()) {
-		version, err := ask(ctx, b.path)
+		askCtx, cancel := context.WithTimeout(ctx, versionTimeout)
+		version, err := Version(askCtx, b.path)
+		cancel()
 		if err != nil {
 			return "" // Asked again next time.
 		}
@@ -55,10 +57,9 @@ func (b *Binary) Replacement(ctx context.Context) string {
 	return b.version
 }
 
-// ask runs the version subcommand, which prints "aurora-dispatch <version>".
-func ask(ctx context.Context, path string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
-	defer cancel()
+// Version asks a binary for its version: its version subcommand prints
+// "aurora-dispatch <version>".
+func Version(ctx context.Context, path string) (string, error) {
 	out, err := exec.CommandContext(ctx, path, "version").Output()
 	if err != nil {
 		return "", err

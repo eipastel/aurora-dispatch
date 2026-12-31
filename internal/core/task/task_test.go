@@ -105,6 +105,9 @@ func TestRequestValidate(t *testing.T) {
 		{"escaping deliverable", func(r *Request) { r.Deliverables = []string{"../out"} }, "invalid_argument"},
 		{"negative time limit", func(r *Request) { r.TimeLimit = -time.Second }, "invalid_argument"},
 		{"time limit above 24h", func(r *Request) { r.TimeLimit = MaxTimeLimit + time.Second }, "invalid_argument"},
+		{"tester that may not test", func(r *Request) { r.Role, r.Testing = "tester", "none" }, "invalid_argument"},
+		{"tester with the default level", func(r *Request) { r.Role = "tester" }, ""},
+		{"coder without tests", func(r *Request) { r.Role, r.Testing = "coder", "none" }, ""},
 		{"time limit of exactly 24h", func(r *Request) { r.TimeLimit = 24 * time.Hour }, ""},
 	}
 	for _, tt := range tests {

@@ -59,6 +59,9 @@ func (f File) HistoryRetention() int {
 	return days
 }
 
+// AutoUpdates reports whether new releases are installed automatically.
+func (f File) AutoUpdates() bool { return f.AutoUpdate == nil || *f.AutoUpdate }
+
 // StallTimeout returns how long a worker may print nothing, zero for ever.
 func (f File) StallTimeout() time.Duration {
 	seconds := DefaultStallTimeoutSeconds

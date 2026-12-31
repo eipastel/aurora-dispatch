@@ -30,6 +30,8 @@ type File struct {
 	// HistoryRetentionDays is how long task history files are kept,
 	// default 90.
 	HistoryRetentionDays *int `json:"history_retention_days,omitempty"`
+	// AutoUpdate installs new releases while the server runs, default true.
+	AutoUpdate *bool `json:"auto_update,omitempty"`
 	// Credentials lists, per provider, where its API keys come from. Keys are
 	// referenced, never stored in this file.
 	Credentials map[string]CredentialFile `json:"credentials,omitempty"`

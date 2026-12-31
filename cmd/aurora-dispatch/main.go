@@ -5,6 +5,7 @@
 //	aurora-dispatch [-config FILE] [-state-dir DIR]      serve MCP over stdio
 //	aurora-dispatch install|uninstall [agent...] [--yes]
 //	aurora-dispatch doctor
+//	aurora-dispatch update
 //	aurora-dispatch models available|add|remove|list|test
 //	aurora-dispatch usage [--since RFC3339] [--until RFC3339] [--model ID]
 //	aurora-dispatch history [--last N]
@@ -51,6 +52,8 @@ func dispatch() error {
 		switch args[0] {
 		case "install", "uninstall", "doctor":
 			return agentCommand(args[0], args[1:])
+		case "update":
+			return updateCommand(args[1:])
 		case "models":
 			return cli.Models(args[1:])
 		case "usage":
@@ -112,6 +115,7 @@ Usage:
   aurora-dispatch install [agent...] [--yes]          register with AI agents
   aurora-dispatch uninstall [agent...] [--yes]        remove the registrations
   aurora-dispatch doctor                              report what is missing
+  aurora-dispatch update                              install the latest release now
   aurora-dispatch models available                    list reachable models
   aurora-dispatch models add <id> --min D --max D     add a model to the catalog
   aurora-dispatch models remove <id>                  remove a model
