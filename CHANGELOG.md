@@ -7,9 +7,13 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-31
+
+Install this version by hand once. From it on, aurora-dispatch updates itself unless you set `"auto_update": false`.
+
 ### Added
 
-- aurora-dispatch updates itself: a running server installs new releases, checked against their checksum, at most every 6 hours. Open sessions keep their version and are told to open a new one. `"auto_update": false` in the configuration turns it off. This works from this version on, so install it by hand once.
+- aurora-dispatch updates itself: a running server installs new releases, checked against their checksum, at most every 6 hours. Open sessions keep their version and are told to open a new one. `"auto_update": false` in the configuration turns it off.
 - `aurora-dispatch update` installs the latest release at once.
 - Workers see what the project documents: its instruction files, also inside folders and above the workspace, its documents and its skills. Before, workers on Claude accounts could not use the project's skills.
 
@@ -195,7 +199,8 @@ First public release.
 - A final provider error event (for example a free tier running out) is recognised as a limit and handed off, and any other error explains the failure.
 - Protected paths are read-only for workers, not off limits.
 
-[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.9...HEAD
+[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.10...HEAD
+[0.1.10]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.6...v0.1.7
