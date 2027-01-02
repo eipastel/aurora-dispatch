@@ -29,11 +29,6 @@ func (s *Server) updateNotice(ctx context.Context) string {
 	if version == "" {
 		return ""
 	}
-	if s.shared {
-		return fmt.Sprintf("aurora-dispatch %s is installed, but the shared server still runs %s. "+
-			"Tell the user to restart it once the tasks of every session are finished: restarting interrupts them.",
-			version, s.version)
-	}
 	return fmt.Sprintf("aurora-dispatch %s is installed, but this session still runs %s. "+
 		"Tell the user to open a new session to use it, after the tasks of this one are finished: closing the session interrupts them.",
 		version, s.version)

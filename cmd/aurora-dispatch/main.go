@@ -14,6 +14,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -163,6 +164,9 @@ func serve(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if updateAtStart(ctx, cfg, logger) {
+		return restart()
+	}
 	// Before the wiring, so a second shared server stops without side effects.
 	var listener net.Listener
 	if opts.httpAddr != "" {
@@ -177,7 +181,10 @@ func serve(args []string) error {
 		return err
 	}
 	if listener != nil {
-		return a.runHTTP(ctx, listener)
+		if err := a.runHTTP(ctx, listener); !errors.Is(err, errNewVersion) {
+			return err
+		}
+		return restart()
 	}
 	return a.run(ctx, &mcp.StdioTransport{})
 }

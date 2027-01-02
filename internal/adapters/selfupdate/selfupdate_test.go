@@ -194,7 +194,7 @@ func TestAutoChecksOncePerInterval(t *testing.T) {
 	for _, step := range steps {
 		clock = clock.Add(step.after)
 		r.requests, r.version = 0, step.version
-		if err := u.Auto(context.Background()); (err != nil) != step.wantErr {
+		if _, err := u.Auto(context.Background()); (err != nil) != step.wantErr {
 			t.Errorf("%s: error = %v", step.name, err)
 		}
 		if asked := r.requests > 0; asked != step.asks {
@@ -205,7 +205,7 @@ func TestAutoChecksOncePerInterval(t *testing.T) {
 
 func TestAutoLeavesASourceBuildAlone(t *testing.T) {
 	u, r := setup(t, "dev", "0.1.10")
-	if err := u.Auto(context.Background()); err != nil || r.requests != 0 {
+	if _, err := u.Auto(context.Background()); err != nil || r.requests != 0 {
 		t.Errorf("error = %v, requests = %d", err, r.requests)
 	}
 }

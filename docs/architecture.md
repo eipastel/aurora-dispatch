@@ -82,7 +82,7 @@ The state directory (default `~/.aurora-dispatch/`) holds the operator configura
 
 ## Updates
 
-A running server installs newer releases over its own binary, checked and at most every 6 hours; new sessions use them ([ADR-0034](adr/0034-automatic-updates.md)).
+A server installs newer releases over its own binary, when it starts and every 5 minutes while it runs; new sessions use them ([ADR-0034](adr/0034-automatic-updates.md), [ADR-0036](adr/0036-immediate-updates.md)).
 
 ## Open decisions
 

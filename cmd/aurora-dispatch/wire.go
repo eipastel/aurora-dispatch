@@ -46,6 +46,8 @@ type app struct {
 	guard   *usagecap.Guard
 	// restore puts back workspace files a stopped process left replaced.
 	restore maintenanceStep
+	// installed notices an update of the binary; nil never does.
+	installed *installed.Binary
 }
 
 // limits groups what says whether a provider may be used right now.
@@ -125,13 +127,27 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 		Logger: logger,
 	})
 	service.Apply(cfg)
-	return &app{cfg: cfg, layout: layout, logger: logger, store: store,
-		engine: engine, service: service, plans: l.plans, guard: l.guard, restore: restore}, nil
+	a := &app{cfg: cfg, layout: layout, logger: logger, store: store,
+		engine: engine, service: service, plans: l.plans, guard: l.guard, restore: restore}
+	if path, err := os.Executable(); err != nil {
+		logger.Warn("updates will not be noticed", "error", err)
+	} else {
+		a.installed = installed.New(path, version)
+	}
+	return a, nil
+}
+
+// replaced reports whether another version was installed over this one.
+func (a *app) replaced(ctx context.Context) bool {
+	return a.installed != nil && a.installed.Replacement(ctx) != ""
 }
 
 // run serves MCP to one session on the transport until it closes or ctx ends.
 func (a *app) run(ctx context.Context, transport mcp.Transport) error {
 	return a.serve(ctx, func(opts []auroramcp.Option) error {
+		if a.installed != nil {
+			opts = append(opts, auroramcp.WithInstalledVersion(a.installed))
+		}
 		return auroramcp.New(a.engine, a.logger, opts...).Run(ctx, transport)
 	})
 }
@@ -142,11 +158,6 @@ func (a *app) run(ctx context.Context, transport mcp.Transport) error {
 func (a *app) serve(ctx context.Context, listen func([]auroramcp.Option) error) error {
 	opts := []auroramcp.Option{
 		auroramcp.WithConfigurator(a.service), auroramcp.WithUsageExplainer(a.plans), auroramcp.WithVersion(version),
-	}
-	if path, err := os.Executable(); err != nil {
-		a.logger.Warn("updates will not be noticed", "error", err)
-	} else {
-		opts = append(opts, auroramcp.WithInstalledVersion(installed.New(path, version)))
 	}
 	stopMaintenance := startMaintenance(ctx, maintenanceInterval, a.logger, a.maintenanceSteps()...)
 	stopUpdates := a.startUpdates(ctx)
