@@ -206,6 +206,23 @@ Point the agent's MCP client at the binary over stdio. For example, in an agent'
 }
 ```
 
+#### One server for every session
+
+Over stdio each agent session starts its own process. To share one, keep this running:
+
+```sh
+aurora-dispatch -http 127.0.0.1:4517
+```
+
+and register its address with Claude Code instead of the binary:
+
+```sh
+claude mcp remove aurora-dispatch -s user
+claude mcp add --transport http -s user aurora-dispatch http://127.0.0.1:4517
+```
+
+Do not register it this way with opencode, whose workers would see it ([ADR-0035](docs/adr/0035-one-server-for-every-session.md)).
+
 ### Trying it without a model
 
 ```sh

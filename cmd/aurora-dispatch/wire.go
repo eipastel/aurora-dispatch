@@ -129,10 +129,17 @@ func wire(cfg platform.File, configPath string, layout platform.Layout, logger *
 		engine: engine, service: service, plans: l.plans, guard: l.guard, restore: restore}, nil
 }
 
-// run serves MCP on the transport until it closes or ctx ends, then stops
-// the updates, maintenance, the background usage reads, the engine and the store, in that
-// order.
+// run serves MCP to one session on the transport until it closes or ctx ends.
 func (a *app) run(ctx context.Context, transport mcp.Transport) error {
+	return a.serve(ctx, func(opts []auroramcp.Option) error {
+		return auroramcp.New(a.engine, a.logger, opts...).Run(ctx, transport)
+	})
+}
+
+// serve runs listen with the options of its MCP servers until it returns, then
+// stops the updates, maintenance, the background usage reads, the engine and
+// the store, in that order.
+func (a *app) serve(ctx context.Context, listen func([]auroramcp.Option) error) error {
 	opts := []auroramcp.Option{
 		auroramcp.WithConfigurator(a.service), auroramcp.WithUsageExplainer(a.plans), auroramcp.WithVersion(version),
 	}
@@ -141,10 +148,9 @@ func (a *app) run(ctx context.Context, transport mcp.Transport) error {
 	} else {
 		opts = append(opts, auroramcp.WithInstalledVersion(installed.New(path, version)))
 	}
-	server := auroramcp.New(a.engine, a.logger, opts...)
 	stopMaintenance := startMaintenance(ctx, maintenanceInterval, a.logger, a.maintenanceSteps()...)
 	stopUpdates := a.startUpdates(ctx)
-	err := server.Run(ctx, transport)
+	err := listen(opts)
 	stopUpdates()
 	stopMaintenance()
 	a.guard.Close()

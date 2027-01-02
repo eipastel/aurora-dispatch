@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Added
+
+- `aurora-dispatch -http 127.0.0.1:4517` serves every agent session from one process instead of one per session.
+
 ## [0.1.10] - 2026-12-31
 
 Install this version by hand once. From it on, aurora-dispatch updates itself unless you set `"auto_update": false`.

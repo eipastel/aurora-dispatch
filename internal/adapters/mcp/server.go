@@ -37,6 +37,8 @@ type Server struct {
 	version string
 	// installed notices an update of the binary; nil never does.
 	installed InstalledVersion
+	// shared is true when one process serves every session.
+	shared bool
 }
 
 // New creates the MCP server and registers every tool of the contract.
