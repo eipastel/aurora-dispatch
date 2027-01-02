@@ -1,6 +1,6 @@
 # ADR-0034: Automatic updates
 
-Date: 2026-12-31. Status: accepted.
+Date: 2026-12-31. Status: accepted, changed by [ADR-0036](0036-immediate-updates.md): checks run every 5 minutes and at every start.
 
 ## Context
 

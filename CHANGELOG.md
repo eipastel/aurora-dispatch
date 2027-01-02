@@ -7,6 +7,11 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+### Changed
+
+- New releases arrive at once: a server checks when it starts and every 5 minutes, instead of every 6 hours, and a session that starts after a release already runs it. `"auto_update": false` still turns this off.
+- A shared server (`-http`) changes to the installed version by itself once it has no task left.
+
 ## [0.1.11] - 2027-01-02
 
 ### Added

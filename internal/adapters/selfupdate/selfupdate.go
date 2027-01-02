@@ -20,8 +20,8 @@ const DefaultReleases = "https://github.com/eipastel/aurora-dispatch/releases"
 
 const (
 	// checkInterval is the pause between checks, for all server processes
-	// together.
-	checkInterval = 6 * time.Hour
+	// together. A check without a new release is one small request.
+	checkInterval = 5 * time.Minute
 	// updateTimeout bounds one check with its download.
 	updateTimeout = 5 * time.Minute
 	// lockWait is how long an automatic check waits for another process.
@@ -63,36 +63,36 @@ func New(cfg Config, logger *slog.Logger) *Updater {
 }
 
 // Auto updates when no server process has checked for a while. A binary that
-// is not a release is left alone.
-func (u *Updater) Auto(ctx context.Context) error {
+// is not a release is left alone. It returns the installed version, or "".
+func (u *Updater) Auto(ctx context.Context) (string, error) {
 	if _, ok := parseVersion(u.cfg.Version); !ok || !u.due() {
-		return nil
+		return "", nil
 	}
 	lockCtx, cancel := context.WithTimeout(ctx, lockWait)
 	defer cancel()
 	unlock, err := filelock.Acquire(lockCtx, u.path("update.lock"))
 	if errors.Is(err, context.DeadlineExceeded) {
-		return nil // Another process is updating.
+		return "", nil // Another process is updating.
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer unlock()
 	if !u.due() { // The process that had the lock just checked.
-		return nil
+		return "", nil
 	}
 	// Before the attempt, so that a failure is not repeated by every process.
 	if err := os.WriteFile(u.path("update-check"), []byte(u.now().UTC().Format(time.RFC3339)), 0o600); err != nil {
-		return fmt.Errorf("remember the update check: %w", err)
+		return "", fmt.Errorf("remember the update check: %w", err)
 	}
 	version, err := u.update(ctx)
 	if err != nil {
-		return fmt.Errorf("automatic update: %w", err)
+		return "", fmt.Errorf("automatic update: %w", err)
 	}
 	if version != "" {
 		u.logger.Info("installed a new version; new sessions use it", "version", version, "running", u.cfg.Version)
 	}
-	return nil
+	return version, nil
 }
 
 // Now updates at once. It returns the installed version, or "" when the

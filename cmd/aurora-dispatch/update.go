@@ -15,7 +15,7 @@ import (
 
 // updatePollInterval is how often a server looks whether a check for updates
 // is due. The updater itself decides how often one is made.
-const updatePollInterval = 30 * time.Minute
+const updatePollInterval = time.Minute
 
 // newUpdater builds the updater of this binary.
 func newUpdater(stateDir string, logger *slog.Logger) (*selfupdate.Updater, error) {
@@ -75,5 +75,8 @@ func (a *app) startUpdates(ctx context.Context) func() {
 		a.logger.Warn("automatic updates are off", "error", err)
 		return func() {}
 	}
-	return startMaintenance(ctx, updatePollInterval, a.logger, updater.Auto)
+	return startMaintenance(ctx, updatePollInterval, a.logger, func(ctx context.Context) error {
+		_, err := updater.Auto(ctx)
+		return err
+	})
 }

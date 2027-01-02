@@ -1,6 +1,6 @@
 # ADR-0035: One server for every session
 
-Date: 2027-01-02. Status: accepted.
+Date: 2027-01-02. Status: accepted, changed by [ADR-0036](0036-immediate-updates.md): the shared server updates itself.
 
 ## Context
 

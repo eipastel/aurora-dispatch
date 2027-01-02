@@ -4,7 +4,7 @@ A release is a git tag. Pushing a tag `vX.Y.Z` runs `.github/workflows/release.y
 
 ## Versioning
 
-[Semantic Versioning](https://semver.org/): every release is a patch (`z`) by default, whatever it contains. **Only the maintainer decides to raise the minor (`y`) or major (`x`) version**: an agent may suggest it but never does it without that decision. A patch that changes how something behaves says so at the top of its changelog section. Config files and the SQLite state stay compatible across updates: new config fields are optional and the database has versioned migrations. Installed servers update themselves within hours ([ADR-0034](adr/0034-automatic-updates.md)), often while sessions of the version before are open, so that version must keep working with the new state too.
+[Semantic Versioning](https://semver.org/): every release is a patch (`z`) by default, whatever it contains. **Only the maintainer decides to raise the minor (`y`) or major (`x`) version**: an agent may suggest it but never does it without that decision. A patch that changes how something behaves says so at the top of its changelog section. Config files and the SQLite state stay compatible across updates: new config fields are optional and the database has versioned migrations. Installed servers update themselves within minutes ([ADR-0036](adr/0036-immediate-updates.md)), often while sessions of the version before are open, so that version must keep working with the new state too.
 
 ## Steps
 

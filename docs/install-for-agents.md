@@ -31,7 +31,7 @@ curl -fsSL https://thyagopastel.com/mcp/aurora-dispatch/install.sh | sh
 
 The script verifies the checksum and registers the server with Claude Code when it is installed. It also installs opencode when it is missing, so tell the user before you run it. The binary goes to `%LOCALAPPDATA%\aurora-dispatch\bin` or `~/.local/bin`; call it by its full path if your shell does not find it yet. Settings in `~/.aurora-dispatch` are kept on update.
 
-An installed copy updates itself while it runs. To update at once, run `aurora-dispatch update` (version 0.1.10 or later) and ask the user to open new sessions. `"auto_update": false` in the configuration turns the automatic updates off.
+An installed copy updates itself when it starts and while it runs. To update at once, run `aurora-dispatch update` (version 0.1.10 or later) and ask the user to open new sessions. `"auto_update": false` in the configuration turns the automatic updates off.
 
 ## 3. Register it with the user's agents
 

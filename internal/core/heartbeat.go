@@ -59,6 +59,9 @@ func (e *Engine) removeRun(id string) {
 	}
 }
 
+// Idle reports whether this process has no task queued, running or paused.
+func (e *Engine) Idle() bool { return len(e.liveIDs()) == 0 }
+
 // liveIDs returns the ids of the tasks this process is running.
 func (e *Engine) liveIDs() []string {
 	e.mu.Lock()

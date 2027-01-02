@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	auroramcp "github.com/eipastel/aurora-dispatch/internal/adapters/mcp"
@@ -31,10 +32,10 @@ func listenLocal(addr string) (net.Listener, error) {
 	return listener, nil
 }
 
-// runHTTP serves every agent session from this process until ctx ends.
+// runHTTP serves every agent session from this process until ctx ends. It
+// returns errNewVersion when another version was installed and no task runs.
 func (a *app) runHTTP(ctx context.Context, listener net.Listener) error {
 	return a.serve(ctx, func(opts []auroramcp.Option) error {
-		opts = append(opts, auroramcp.WithSharedProcess())
 		server := &http.Server{
 			Handler: auroramcp.HTTPHandler(func() *auroramcp.Server {
 				return auroramcp.New(a.engine, a.logger, opts...)
@@ -44,8 +45,20 @@ func (a *app) runHTTP(ctx context.Context, listener net.Listener) error {
 		// Close, not Shutdown: open sessions keep a stream that never ends.
 		stop := context.AfterFunc(ctx, func() { _ = server.Close() })
 		defer stop()
+		var outdated atomic.Bool
+		stopWatch := startMaintenance(ctx, idleCheckInterval, a.logger, func(ctx context.Context) error {
+			if a.replaced(ctx) && a.engine.Idle() {
+				outdated.Store(true)
+				return server.Close()
+			}
+			return nil
+		})
+		defer stopWatch()
 		if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 			return err
+		}
+		if outdated.Load() {
+			return errNewVersion
 		}
 		return nil
 	})
