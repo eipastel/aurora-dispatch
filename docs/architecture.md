@@ -91,6 +91,6 @@ Settled and recorded as ADRs in [`docs/adr/`](adr/):
 - Isolation: workers act directly on the workspace; protected paths and change tracking are best effort, communicated through the worker's instructions, its harness events and git ([ADR-0032](adr/0032-changes-from-git.md), [ADR-0011](adr/0011-remove-guard-revert.md), superseding [ADR-0004](adr/0004-workspace-snapshot-and-revert-policy.md)).
 - Worker rules, specialists and the project's guide: [ADR-0030](adr/0030-worker-rules-on-top-of-the-harness-prompt.md), [ADR-0033](adr/0033-native-specialists.md).
 - State storage: SQLite with a pure-Go driver, schema-versioned under `~/.aurora-dispatch/state/` ([ADR-0001](adr/0001-roadmap-defaults.md), [ADR-0010](adr/0010-storage-layout.md)).
-- MCP transport: stdio first, over the official Go SDK ([ADR-0001](adr/0001-roadmap-defaults.md)).
+- MCP transport: stdio by default, or one shared HTTP server for every session, over the official Go SDK ([ADR-0001](adr/0001-roadmap-defaults.md), [ADR-0035](adr/0035-one-server-for-every-session.md)).
 - Harness integration, checkpoints and limit detection: [ADR-0002](adr/0002-opencode-integration.md), [ADR-0003](adr/0003-checkpoints-and-limit-detection.md).
 - Difficulty estimation and model selection: [ADR-0005](adr/0005-difficulty-estimation.md).

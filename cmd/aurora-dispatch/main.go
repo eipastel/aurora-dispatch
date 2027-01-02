@@ -3,6 +3,7 @@
 // adapters into the core and nothing else.
 //
 //	aurora-dispatch [-config FILE] [-state-dir DIR]      serve MCP over stdio
+//	aurora-dispatch -http ADDR                           serve every session from one process
 //	aurora-dispatch install|uninstall [agent...] [--yes]
 //	aurora-dispatch doctor
 //	aurora-dispatch update
@@ -16,6 +17,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -112,6 +114,7 @@ func usage(w io.Writer) {
 
 Usage:
   aurora-dispatch [-config FILE] [-state-dir DIR]     serve MCP over stdio (default)
+  aurora-dispatch -http 127.0.0.1:4517                serve every session from one process
   aurora-dispatch install [agent...] [--yes]          register with AI agents
   aurora-dispatch uninstall [agent...] [--yes]        remove the registrations
   aurora-dispatch doctor                              report what is missing
@@ -160,10 +163,21 @@ func serve(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// Before the wiring, so a second shared server stops without side effects.
+	var listener net.Listener
+	if opts.httpAddr != "" {
+		if listener, err = listenLocal(opts.httpAddr); err != nil {
+			return err
+		}
+		defer func() { _ = listener.Close() }()
+	}
 	a, err := wire(cfg, opts.configPath, layout, logger)
 	if err != nil {
 		logger.Error("startup failed", "error", err)
 		return err
+	}
+	if listener != nil {
+		return a.runHTTP(ctx, listener)
 	}
 	return a.run(ctx, &mcp.StdioTransport{})
 }
@@ -171,7 +185,9 @@ func serve(args []string) error {
 // serveOptions are the command line flags of the server.
 type serveOptions struct {
 	configPath, stateDir string
-	verbose              bool
+	// httpAddr is the loopback address of a shared server; empty serves stdio.
+	httpAddr string
+	verbose  bool
 }
 
 // parseServeFlags reads the server flags.
@@ -180,6 +196,7 @@ func parseServeFlags(args []string) (serveOptions, error) {
 	fs := flagSet()
 	fs.StringVar(&opts.configPath, "config", "", "path to the configuration file, default config.json in the state directory")
 	fs.StringVar(&opts.stateDir, "state-dir", "", "runtime state directory, default ~/.aurora-dispatch")
+	fs.StringVar(&opts.httpAddr, "http", "", "serve every agent session over HTTP on this loopback address instead of stdio")
 	fs.BoolVar(&opts.verbose, "v", false, "log debug output to stderr")
 	err := fs.Parse(args)
 	return opts, err
