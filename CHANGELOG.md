@@ -7,6 +7,8 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+## [0.1.11] - 2027-01-02
+
 ### Added
 
 - `aurora-dispatch -http 127.0.0.1:4517` serves every agent session from one process instead of one per session.
@@ -203,7 +205,8 @@ First public release.
 - A final provider error event (for example a free tier running out) is recognised as a limit and handed off, and any other error explains the failure.
 - Protected paths are read-only for workers, not off limits.
 
-[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.10...HEAD
+[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.11...HEAD
+[0.1.11]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.7...v0.1.8
