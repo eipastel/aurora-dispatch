@@ -7,6 +7,10 @@ the matching section of this file (see [docs/releasing.md](docs/releasing.md)).
 
 ## [Unreleased]
 
+## [0.1.12] - 2027-01-02
+
+Versions 0.1.10 and 0.1.11 install this one within 6 hours of use. Run `aurora-dispatch update` to get it now. From it on, updates arrive at once.
+
 ### Changed
 
 - New releases arrive at once: a server checks when it starts and every 5 minutes, instead of every 6 hours, and a session that starts after a release already runs it. `"auto_update": false` still turns this off.
@@ -210,7 +214,8 @@ First public release.
 - A final provider error event (for example a free tier running out) is recognised as a limit and handed off, and any other error explains the failure.
 - Protected paths are read-only for workers, not off limits.
 
-[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.11...HEAD
+[Unreleased]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.12...HEAD
+[0.1.12]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/eipastel/aurora-dispatch/compare/v0.1.8...v0.1.9
